@@ -1506,6 +1506,10 @@ class cmd {
 				}
 				if (is_array($_values) && count($_values) > 0) {
 					foreach ($_values as $key => $value) {
+						// An ask passes its possible answers as an array, which can't replace a tag
+						if (is_array($value)) {
+							continue;
+						}
 						foreach ($options as &$option) {
 							if (!is_array($option)) {
 								$option = str_replace('#' . $key . '#', $value, $option);
