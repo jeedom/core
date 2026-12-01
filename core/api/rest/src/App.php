@@ -192,6 +192,7 @@ final class App
             $api->get('/jeego/logs/sources', $jeego->logSources(...));
             $api->get('/jeego/logs/retention', $jeego->logRetention(...));
             $api->put('/jeego/logs/retention', $jeego->saveLogRetention(...));
+            $api->put('/jeego/logs/retention/verbose', $jeego->setLogVerbose(...));
             $api->get('/jeego/logs/excerpt', $jeego->logExcerpt(...));
             $api->get('/jeego/logs/archive', $jeego->logArchive(...));
             $api->get('/jeego/settings/reboot-schedule', $jeego->rebootSchedule(...));
