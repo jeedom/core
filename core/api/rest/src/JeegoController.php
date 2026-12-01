@@ -69,7 +69,7 @@ final class JeegoController
     public function logRetention(Request $request, Response $response): Response
     {
         self::requireJeego($request);
-        return self::respond($response, self::call(self::LOG_RETENTION_PATH, 200));
+        return self::retentionResponse($response, self::call(self::LOG_RETENTION_PATH, 200));
     }
 
     public function saveLogRetention(Request $request, Response $response): Response
@@ -84,10 +84,29 @@ final class JeegoController
         if (!is_int($maxMiB) || $maxMiB < 8 || $maxMiB > 4096) {
             throw ApiError::field(422, 'validation_error', 'max_mib', 'Indiquez un nombre entier de 8 à 4 096 Mio.');
         }
-        if (count($body) !== 2) {
-            throw new ApiError(422, 'validation_error', 'Seuls les champs hours et max_mib sont acceptés.');
+        if (array_key_exists('level', $body) && !in_array($body['level'], ['debug', 'info', 'notice', 'warning', 'err'], true)) {
+            throw ApiError::field(422, 'validation_error', 'level', 'Niveau minimal enregistré invalide.');
         }
-        return self::respond($response, self::call(self::LOG_RETENTION_PATH, 200, $body, 30));
+        if (array_diff(array_keys($body), ['hours', 'max_mib', 'level'])) {
+            throw new ApiError(422, 'validation_error', 'Champ de conservation inconnu.');
+        }
+        return self::retentionResponse($response, self::call(self::LOG_RETENTION_PATH, 200, $body, 30));
+    }
+
+    public function setLogVerbose(Request $request, Response $response): Response
+    {
+        self::requireJeego($request);
+        $body = Json::body($request, self::MAX_BODY_BYTES, true);
+        if (count($body) !== 1 || !is_bool($body['enabled'] ?? null)) {
+            throw ApiError::field(422, 'validation_error', 'enabled', 'Indiquez un booléen pour activer ou arrêter la journalisation détaillée.');
+        }
+        return self::retentionResponse($response, self::call(self::LOG_RETENTION_PATH . '/verbose', 200, $body, 30));
+    }
+
+    private static function retentionResponse(Response $response, \stdClass $status): Response
+    {
+        $status->levelAvailable = isset($status->level);
+        return self::respond($response, $status);
     }
 
     public function logExcerpt(Request $request, Response $response): Response

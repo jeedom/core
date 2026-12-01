@@ -748,6 +748,42 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /jeego/logs/retention/verbose:
+    put:
+      tags: [Système]
+      operationId: setJeegoLogVerbose
+      summary: Activer ou arrêter la journalisation détaillée temporaire
+      description: Réservé aux administrateurs. Jeego conserve tous les niveaux pendant une heure. Une activation répétée conserve la même échéance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: Limites enregistrées et appliquées par Jeego.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JeegoLogRetentionStatus' }
+        '400': { $ref: '#/components/responses/SystemInvalidJson' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Corps JSON supérieur à 32 Kio.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /jeego/logs/excerpt:
     get:
       tags: [Système]
@@ -8334,6 +8370,7 @@ components:
       properties:
         hours: { type: integer, minimum: 1, maximum: 168 }
         max_mib: { type: integer, minimum: 8, maximum: 4096 }
+        level: { type: string, enum: [debug, info, notice, warning, err], description: Seuil permanent. Omettre pour préserver le niveau enregistré. }
     JeegoLogRetentionStatus:
       allOf:
         - $ref: '#/components/schemas/JeegoLogRetention'
@@ -8341,6 +8378,8 @@ components:
           required: [editable, pending]
           properties:
             editable: { type: boolean }
+            levelAvailable: { type: boolean, description: La box et le Core prennent en charge le niveau minimal et le mode temporaire. }
+            verbose_until: { type: string, format: date-time, description: Échéance UTC du mode détaillé temporaire. }
             pending: { type: boolean, description: Limites enregistrées en attente d’application. }
     JeegoLogSources:
       type: object
