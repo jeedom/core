@@ -26,6 +26,7 @@ final class JeegoController
         'time-setup' => ['/host/time/setup', [], 'host-time-setup'],
         'time-sync' => ['/host/time/sync', [], 'host-time-sync'],
         'network-apply' => ['/network/apply', ['interface', 'mode', 'address', 'mask', 'gateway', 'dns', 'action', 'ssid', 'password', 'security'], 'network-change'],
+        'network-internet-check' => ['/network/internet-check', ['enabled'], 'network-internet-check'],
         'network-confirm' => ['/network/confirm', ['id'], null],
         'network-cancel' => ['/network/cancel', ['id'], null],
         'network-setup' => ['/network/setup', [], 'network-manager-install'],
