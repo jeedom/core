@@ -466,6 +466,53 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /jeego/settings/reboot-schedule:
+    get:
+      tags: [Système]
+      operationId: getJeegoRebootSchedule
+      summary: Lire le planning de redémarrage de la machine Jeego
+      description: Réservé aux administrateurs.
+      responses:
+        '200':
+          description: Planning courant et prochaine échéance calculée par Jeego.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JeegoRebootScheduleStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Système]
+      operationId: saveJeegoRebootSchedule
+      summary: Enregistrer le redémarrage automatique de la machine Jeego
+      description: Réservé aux administrateurs. Jeego applique le planning dans le fuseau horaire de la machine.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JeegoRebootSchedule' }
+      responses:
+        '200':
+          description: Planning enregistré et prochaine échéance calculée par Jeego.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JeegoRebootScheduleStatus' }
+        '400': { $ref: '#/components/responses/SystemInvalidJson' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Corps JSON supérieur à 32 Kio.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /jeego/actions/{action}:
     post:
       tags: [Système]
@@ -8313,6 +8360,31 @@ components:
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
         interval_seconds: { type: integer, minimum: 1 }
+    JeegoRebootSchedule:
+      type: object
+      additionalProperties: false
+      required: [enabled, frequency, day, time]
+      properties:
+        enabled: { type: boolean }
+        frequency: { type: string, enum: [daily, weekly, monthly] }
+        day:
+          type: integer
+          minimum: 0
+          maximum: 31
+          description: 0 pour une fréquence quotidienne, 1 (lundi) à 7 (dimanche) pour une fréquence hebdomadaire, 1 à 31 pour une fréquence mensuelle.
+        time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: Heure locale de la machine au format HH:MM.
+    JeegoRebootScheduleStatus:
+      type: object
+      required: [settings, editable]
+      properties:
+        settings: { $ref: '#/components/schemas/JeegoRebootSchedule' }
+        editable: { type: boolean }
+        timezone: { type: string }
+        next_at: { type: string, format: date-time }
+        clock_error: { type: string }
     JeegoTask:
       type: object
       required: [schema_version, id, kind, status, started_at, step, logs]

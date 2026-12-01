@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 final class JeegoController
 {
     private const MAX_BODY_BYTES = 32768;
+    private const REBOOT_SCHEDULE_PATH = '/host/reboot-schedule';
 
     private const SECTIONS = [
         'hostname' => '/host/hostname',
@@ -278,6 +279,24 @@ final class JeegoController
             }
         }
         return self::respond($response, self::call($path, 200));
+    }
+
+    public function rebootSchedule(Request $request, Response $response): Response
+    {
+        self::requireJeego($request);
+        return self::respond($response, self::call(self::REBOOT_SCHEDULE_PATH, 200));
+    }
+
+    public function saveRebootSchedule(Request $request, Response $response): Response
+    {
+        self::requireJeego($request);
+        $body = Json::body($request, self::MAX_BODY_BYTES, true);
+        if (count($body) !== 4 || !is_bool($body['enabled'] ?? null)
+            || !is_string($body['frequency'] ?? null) || !is_int($body['day'] ?? null)
+            || !is_string($body['time'] ?? null)) {
+            throw new ApiError(422, 'validation_error', 'Indiquez les champs enabled, frequency, day et time du redémarrage planifié.');
+        }
+        return self::respond($response, self::call(self::REBOOT_SCHEDULE_PATH, 200, $body));
     }
 
     public function action(Request $request, Response $response, array $args): Response
