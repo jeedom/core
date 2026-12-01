@@ -521,6 +521,9 @@ paths:
       description: |
         Réservé aux administrateurs. Le corps dépend de l’action.
         `hostname` accepte `hostname`. `time` accepte `timezone` et `servers`.
+        `network-internet-check` attend le booléen `enabled`. Sans sondes
+        Internet, la 4G configurée prend le relais en l’absence de route
+        Ethernet ou Wi-Fi client.
         `network-apply` accepte `interface` et les réglages IPv4/DNS ou les
         paramètres de l’action Wi-Fi/hotspot. `network-confirm` et
         `network-cancel` acceptent `id`. Core ajoute l’adresse locale du serveur
@@ -533,7 +536,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [hostname, time, time-setup, time-sync, network-apply, network-confirm, network-cancel, network-setup, network-setup-cancel, wifi-scan, hotspot-install, cellular-configure, cellular-install, cellular-power, cellular-disable]
+            enum: [hostname, time, time-setup, time-sync, network-apply, network-internet-check, network-confirm, network-cancel, network-setup, network-setup-cancel, wifi-scan, hotspot-install, cellular-configure, cellular-install, cellular-power, cellular-disable]
       requestBody:
         required: true
         content:
@@ -551,6 +554,7 @@ paths:
                 mask: { type: string }
                 gateway: { type: string }
                 dns: { type: array, items: { type: string } }
+                enabled: { type: boolean }
                 action: { type: string, enum: [connect, disconnect, wifi-disable, hotspot, hotspot-stop] }
                 ssid: { type: string }
                 password: { type: string }
