@@ -701,6 +701,53 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /jeego/logs/retention:
+    get:
+      tags: [Système]
+      operationId: getJeegoLogRetention
+      summary: Lire les limites du journal système de la machine Jeego
+      description: Réservé aux administrateurs.
+      responses:
+        '200':
+          description: Limites du journal persistant, communes à toutes les sources système.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JeegoLogRetentionStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      tags: [Système]
+      operationId: saveJeegoLogRetention
+      summary: Modifier la conservation du journal système de la machine Jeego
+      description: Réservé aux administrateurs. Jeego applique la durée et la taille à journald.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JeegoLogRetention' }
+      responses:
+        '200':
+          description: Limites enregistrées et appliquées par Jeego.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JeegoLogRetentionStatus' }
+        '400': { $ref: '#/components/responses/SystemInvalidJson' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413':
+          description: Corps JSON supérieur à 32 Kio.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /jeego/logs/excerpt:
     get:
       tags: [Système]
@@ -8281,10 +8328,25 @@ components:
         enabled: { type: boolean }
         time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
         stable_hours: { type: integer, minimum: 0, maximum: 8760 }
+    JeegoLogRetention:
+      type: object
+      required: [hours, max_mib]
+      properties:
+        hours: { type: integer, minimum: 1, maximum: 168 }
+        max_mib: { type: integer, minimum: 8, maximum: 4096 }
+    JeegoLogRetentionStatus:
+      allOf:
+        - $ref: '#/components/schemas/JeegoLogRetention'
+        - type: object
+          required: [editable, pending]
+          properties:
+            editable: { type: boolean }
+            pending: { type: boolean, description: Limites enregistrées en attente d’application. }
     JeegoLogSources:
       type: object
       required: [items]
       properties:
+        retentionAvailable: { type: boolean, description: Le Core et Jeego prennent en charge le réglage de conservation. }
         items:
           type: array
           items:

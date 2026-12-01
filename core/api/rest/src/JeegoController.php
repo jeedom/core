@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 final class JeegoController
 {
     private const MAX_BODY_BYTES = 32768;
+    private const LOG_RETENTION_PATH = '/logs/retention';
     private const REBOOT_SCHEDULE_PATH = '/host/reboot-schedule';
 
     private const SECTIONS = [
@@ -58,7 +59,35 @@ final class JeegoController
     public function logSources(Request $request, Response $response): Response
     {
         self::requireJeego($request);
-        return self::respond($response, self::call('/logs/sources', 200));
+        $sources = self::call('/logs/sources', 200);
+        // Only advertise the REST action when both Core and the local Jeego provide it.
+        $sources->retentionAvailable = ($sources->retention_supported ?? false) === true;
+        unset($sources->retention_supported);
+        return self::respond($response, $sources);
+    }
+
+    public function logRetention(Request $request, Response $response): Response
+    {
+        self::requireJeego($request);
+        return self::respond($response, self::call(self::LOG_RETENTION_PATH, 200));
+    }
+
+    public function saveLogRetention(Request $request, Response $response): Response
+    {
+        self::requireJeego($request);
+        $body = Json::body($request, self::MAX_BODY_BYTES, true);
+        $hours = $body['hours'] ?? null;
+        $maxMiB = $body['max_mib'] ?? null;
+        if (!is_int($hours) || $hours < 1 || $hours > 168) {
+            throw ApiError::field(422, 'validation_error', 'hours', 'Indiquez un nombre entier de 1 à 168 heures.');
+        }
+        if (!is_int($maxMiB) || $maxMiB < 8 || $maxMiB > 4096) {
+            throw ApiError::field(422, 'validation_error', 'max_mib', 'Indiquez un nombre entier de 8 à 4 096 Mio.');
+        }
+        if (count($body) !== 2) {
+            throw new ApiError(422, 'validation_error', 'Seuls les champs hours et max_mib sont acceptés.');
+        }
+        return self::respond($response, self::call(self::LOG_RETENTION_PATH, 200, $body, 30));
     }
 
     public function logExcerpt(Request $request, Response $response): Response
