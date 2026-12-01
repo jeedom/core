@@ -19,13 +19,15 @@
 * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
 */
 
+use Jeedom\Api\Rest\UsersController;
+
 require_once dirname(__DIR__) . '/core/php/console.php';
 require_once __DIR__ . '/../core/php/core.inc.php';
 
 echo "Reset user password\n";
 echo "List of user : \n";
 foreach (user::all() as $user) {
-  if ($user->getLogin() == 'internal_report' || $user->getLogin() == 'jeedom_support') {
+  if (UsersController::isSystem($user)) {
     continue;
   }
   echo '- ' . $user->getLogin() . "\n";
@@ -36,13 +38,13 @@ if ($username == '') {
   echo "Username cannot be empty\n";
   die();
 }
-if ($username == 'internal_report' || $username == 'jeedom_support') {
-  echo "You cannot reset password for this user\n";
-  die();
-}
 $user = user::byLogin($username);
 if (!is_object($user)) {
   echo "User $username not found\n";
+  die();
+}
+if (UsersController::isSystem($user)) {
+  echo "You cannot reset password for this user\n";
   die();
 }
 $password = config::genKey();
