@@ -174,6 +174,14 @@ final class App
             $api->post('/market/connection', $market->connect(...));
             $api->delete('/market/connection', $market->disconnect(...));
             $api->post('/market/connection/synchronize', $market->synchronize(...));
+            $pro = new ProService();
+            $api->get('/pro/association', $pro->status(...));
+            $api->post('/pro/association/check', $pro->preview(...));
+            $api->post('/pro/association', $pro->associate(...));
+            $api->delete('/pro/association', $pro->revoke(...));
+            $api->get('/pro/connection', $pro->connection(...));
+            $api->get('/pro/health', $pro->health(...));
+            $api->get('/pro/messages', $pro->messages(...));
             $cloud = new CloudController();
             $api->get('/cloud/services', $cloud->services(...));
             $api->get('/cloud/monitoring', $cloud->monitoring(...));

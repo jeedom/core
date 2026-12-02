@@ -7725,6 +7725,75 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
 
+  /pro/association:
+    get:
+      tags: [Configuration]
+      operationId: getProAssociation
+      summary: Lire la liaison Jeedom Pro de la box
+      responses:
+        '200':
+          description: État de la liaison technique.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProAssociation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Configuration]
+      operationId: confirmProAssociation
+      summary: Autoriser la lecture de la santé et des messages par l’intégrateur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProAssociationCode' }
+      responses:
+        '200':
+          description: Liaison vérifiée par Jeedom Pro.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProAssociation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422':
+          description: Code invalide, expiré ou destiné à une autre box.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    delete:
+      tags: [Configuration]
+      operationId: revokeProAssociation
+      summary: Révoquer les sessions techniques Jeedom Pro de la box
+      responses:
+        '204':
+          description: Accès révoqué.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /pro/association/check:
+    post:
+      tags: [Configuration]
+      operationId: checkProAssociation
+      summary: Afficher l’intégrateur associé au code avant confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProAssociationCode' }
+      responses:
+        '200':
+          description: Intégrateur et box associés à une invitation valide.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProAssociationInvitation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422':
+          description: Code invalide, expiré ou destiné à une autre box.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502': { $ref: '#/components/responses/BadGateway' }
   /market/support/access:
     get:
       tags: [Configuration]
@@ -11670,6 +11739,26 @@ components:
               canInstall: { type: boolean, description: La box peut demander l’installation du plugin en branche stable. }
         nextOffset: { type: integer, nullable: true }
 
+    ProAssociation:
+      type: object
+      required: [connected, integrator, login]
+      properties:
+        connected: { type: boolean }
+        integrator: { type: string, nullable: true }
+        login: { type: string, nullable: true }
+    ProAssociationCode:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, maxLength: 32 }
+    ProAssociationInvitation:
+      type: object
+      required: [integrator, login, boxName, expiresAt]
+      properties:
+        integrator: { type: string }
+        login: { type: string }
+        boxName: { type: string }
+        expiresAt: { type: string, format: date-time }
     MarketConnection:
       type: object
       additionalProperties: false
