@@ -716,6 +716,7 @@ class jeedom {
 		$user = $_plugin === 'core' ? user::byHash($_apikey) : null;
 		if (is_object($user)) {
 			if ($user->getEnable() == 0 || \Jeedom\Api\Rest\CloudService::isLogin($user->getLogin())
+			    || \Jeedom\Api\Rest\ProService::isLogin($user->getLogin())
 			    || !self::apiModeResult($user->getOptions('api::mode', 'enable'))) {
 				return false;
 			}
