@@ -166,7 +166,8 @@ final class ProService
 
     private static function setting(string $key): array
     {
-        return json_decode((string) \config::byKey($key, 'core', '', true), true) ?: [];
+        $value = \config::byKey($key, 'core', [], true);
+        return is_array($value) ? $value : [];
     }
 
     private static function remote(string $path, array $data): array
