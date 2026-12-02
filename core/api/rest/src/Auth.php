@@ -79,10 +79,6 @@ final class Auth implements MiddlewareInterface
 
     public static function accountAllowed(\user $user, string $mode, string $scope = ''): bool
     {
-        // Les sessions créées avant le retrait de l'association Pro restent invalides.
-        if ($scope === 'pro-service' || (int) $user->getOptions('proService::technical', 0) === 1) {
-            return false;
-        }
         if (\user::isBan()) {
             return false;
         }
