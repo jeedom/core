@@ -37,6 +37,8 @@ class config {
 
 	/** @var string[] List of configuration keys to encrypt */
 	private static $encryptKey = [
+		'service::pro::pending',
+		'service::pro::connection',
 		'api',
 		'apimarket',
 		'apipro',

@@ -13,7 +13,7 @@ final class BackupsController
 {
     public function list(Request $request, Response $response): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'backups.read');
         $items = [];
         foreach (\jeedom::listBackupFiles() as $path) {
             $items[] = self::archive($path);
@@ -23,7 +23,7 @@ final class BackupsController
 
     public function create(Request $request, Response $response): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'backups.create');
         self::start(static fn () => \jeedom::backup(true));
         return self::accepted($response, 'backup');
     }
@@ -65,7 +65,7 @@ final class BackupsController
 
     public function delete(Request $request, Response $response, array $args): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'backups.delete');
         if (!\jeedom::removeBackup(self::find($args['id']))) {
             throw new ApiError(409, 'backup_not_removable', 'Impossible de supprimer cette sauvegarde.');
         }
@@ -74,7 +74,7 @@ final class BackupsController
 
     public function restore(Request $request, Response $response, array $args): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'backups.restore');
         $path = self::find($args['id']);
         $tracking = self::start(static fn () => \jeedom::restore($path, true));
         // Seule une session Web reçoit le cookie de suivi.
@@ -122,7 +122,7 @@ final class BackupsController
 
     public function remoteArchives(Request $request, Response $response, array $args): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'backups.read');
         $repo = self::repository($args['repositoryId']);
         $items = [];
         foreach (self::transfer(static fn () => $repo::backup_list_details()) as $archive) {

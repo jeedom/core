@@ -22,7 +22,7 @@ final class UpdatesController
 
     public function check(Request $request, Response $response): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'updates.run');
         $body = trim((string) $request->getBody()) === '' ? [] : Json::body($request);
         if (array_diff(array_keys($body), ['target'])) {
             throw new ApiError(422, 'validation_error', 'Paramètre de vérification inconnu.');
@@ -41,6 +41,18 @@ final class UpdatesController
             }
         }
         return self::schedule($request, $response, [], 'check', false, $options);
+    }
+
+    public function startAll(Request $request, Response $response): Response
+    {
+        Auth::requireAdminOrPro($request, 'updates.run');
+        $ids = [];
+        foreach (\update::byStatus('update') as $update) {
+            if (\update::canReinstall($update)) {
+                $ids[] = (int) $update->getId();
+            }
+        }
+        return $ids === [] ? $response->withStatus(204) : self::schedule($request, $response, $ids, 'update', false, []);
     }
 
     public function latest(Request $request, Response $response): Response

@@ -7725,6 +7725,354 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
 
+  /pro/association:
+    get:
+      tags:
+      - Configuration
+      operationId: getProAssociation
+      summary: Lire la liaison Jeedom Pro de la box
+      responses:
+        '200':
+          description: État de la liaison technique.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProAssociation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: authorizeProInstaller
+      tags:
+      - Configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProAssociationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProAssociation'
+    delete:
+      tags:
+      - Configuration
+      operationId: revokeProAssociation
+      summary: Révoquer les sessions techniques Jeedom Pro de la box
+      responses:
+        '204':
+          description: Accès révoqué.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /pro/association/exchange:
+    post:
+      tags:
+      - Configuration
+      operationId: exchangeProAssociationCode
+      summary: Échanger un code d’association contre une session technique Jeedom Pro
+      security: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: Secret aléatoire du client, conservé pour retenter la même demande.
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProAssociationCode'
+      responses:
+        '200':
+          description: Session technique associée aux droits choisis sur la box.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - sessionId
+                - accessToken
+                - refreshToken
+                - accessExpiresAt
+                - associationId
+                - hardwareDigest
+                - addressKey
+                properties:
+                  sessionId:
+                    type: string
+                  accessToken:
+                    type: string
+                  refreshToken:
+                    type: string
+                  accessExpiresAt:
+                    type: string
+                    format: date-time
+                  associationId: &id001
+                    type: string
+                    pattern: ^[a-f0-9]{64}$
+                  hardwareDigest: *id001
+                  addressKey: *id001
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /pro/association/preview:
+    post:
+      operationId: previewProInvitation
+      tags:
+      - Configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - invitation
+              properties:
+                invitation: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - installer
+                - boxName
+                properties:
+                  installer: &id002
+                    type: string
+                  boxName: *id002
+  /pro/association/address:
+    post:
+      operationId: verifyProBoxAddress
+      tags:
+      - Configuration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - nonce
+              - associationId
+              properties:
+                nonce: *id001
+                associationId: *id001
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - proof
+                properties:
+                  proof: *id001
+  /pro/association/revoke:
+    post:
+      operationId: revokeProBoxAccess
+      tags:
+      - Configuration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - associationId
+              - proof
+              properties:
+                associationId: *id001
+                proof: *id001
+      responses:
+        '204':
+          description: Opération effectuée.
+  /pro/connection:
+    get:
+      operationId: getProConnection
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - sessionId
+                - permissions
+                properties:
+                  sessionId: *id001
+                  permissions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProPermission'
+  /pro/health:
+    get:
+      operationId: getProHealth
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items: {}
+  /pro/messages:
+    get:
+      operationId: getProMessages
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items: {}
+  /pro/updates:
+    get:
+      operationId: getProUpdates
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nbUpdate
+                properties:
+                  nbUpdate:
+                    type: integer
+    post:
+      operationId: startProUpdates
+      tags:
+      - Configuration
+      responses:
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+  /pro/plugins:
+    get:
+      operationId: getProPlugins
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items: {}
+  /pro/plugin-details:
+    get:
+      operationId: getProPluginDetails
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items: {}
+  /pro/scenarios:
+    get:
+      operationId: getProScenarios
+      tags:
+      - Configuration
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items: {}
+  /pro/scenarios/{id}:
+    patch:
+      operationId: changeProScenario
+      tags:
+      - Configuration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - state
+              properties:
+                state:
+                  type: string
+                  enum:
+                  - run
+                  - stop
+                  - enable
+                  - disable
+      responses:
+        '204':
+          description: Opération effectuée.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
   /market/support/access:
     get:
       tags: [Configuration]
@@ -11670,6 +12018,52 @@ components:
               canInstall: { type: boolean, description: La box peut demander l’installation du plugin en branche stable. }
         nextOffset: { type: integer, nullable: true }
 
+    ProPermission:
+      type: string
+      enum: [supervision, logs.read, logs.clear, updates.read, updates.run, backups.read, backups.create, backups.restore, backups.delete, plugins.read, scenarios.read, scenarios.run]
+    ProAssociation:
+      type: object
+      required:
+      - connected
+      - pending
+      - permissions
+      - installer
+      properties:
+        connected:
+          type: boolean
+        pending:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProPermission'
+        installer:
+          type:
+          - string
+          - 'null'
+    ProAssociationRequest:
+      type: object
+      required:
+      - permissions
+      - invitation
+      properties:
+        permissions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/ProPermission'
+        invitation:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+    ProAssociationCode:
+      type: object
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          pattern: ^[a-f0-9]{64}$
     MarketConnection:
       type: object
       additionalProperties: false

@@ -174,6 +174,19 @@ final class App
             $api->post('/market/connection', $market->connect(...));
             $api->delete('/market/connection', $market->disconnect(...));
             $api->post('/market/connection/synchronize', $market->synchronize(...));
+            $pro = new ProService();
+            $api->get('/pro/association', $pro->status(...));
+            $api->post('/pro/association/preview', $pro->preview(...));
+            $api->post('/pro/association', $pro->generate(...));
+            $api->delete('/pro/association', $pro->revoke(...));
+            $api->get('/pro/connection', $pro->connection(...));
+            $api->get('/pro/health', $pro->health(...));
+            $api->get('/pro/messages', $pro->messages(...));
+            $api->get('/pro/updates', $pro->updates(...));
+            $api->get('/pro/plugins', $pro->plugins(...));
+            $api->get('/pro/plugin-details', $pro->pluginDetails(...));
+            $api->get('/pro/scenarios', $pro->scenarios(...));
+            $api->patch('/pro/scenarios/{id:[0-9]+}', $pro->changeScenario(...));
             $cloud = new CloudController();
             $api->get('/cloud/services', $cloud->services(...));
             $api->get('/cloud/monitoring', $cloud->monitoring(...));
@@ -306,6 +319,7 @@ final class App
             $api->get('/plugins/{id}/installations/latest', $plugins->latestInstallation(...));
 
             $updates = new UpdatesController();
+            $api->post('/pro/updates', $updates->startAll(...));
             $api->get('/updates/core/branches', $updates->coreBranches(...));
             $api->get('/updates/core/maintenance', $updates->coreMaintenance(...));
             $api->post('/updates/core/maintenance', $updates->startCoreMaintenance(...));
@@ -358,6 +372,9 @@ final class App
         $sessions = new SessionController();
         $app->get('/api/v1/session', $sessions->inspect(...));
         $app->post('/api/v1/session', $sessions->open(...));
+        $app->post('/api/v1/pro/association/address', (new ProService())->verifyAddress(...));
+        $app->post('/api/v1/pro/association/revoke', (new ProService())->remoteRevoke(...));
+        $app->post('/api/v1/pro/association/exchange', (new ProService())->exchange(...));
         $app->post('/api/v1/session/refresh', $sessions->refresh(...));
         $app->delete('/api/v1/session', $sessions->close(...));
         $app->post('/api/v1/support/session', $sessions->openSupport(...));

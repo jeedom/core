@@ -459,6 +459,10 @@ class repo_market {
 		return marketClient::associateCloudService($data);
 	}
 
+	public static function revokeProAssociation(string $id): void {
+		marketClient::request('DELETE', '/boxes/{boxId}/pro-associations/' . $id, null, 6);
+	}
+
 	public static function cloudServices(): array {
 		return marketClient::cloudServices();
 	}

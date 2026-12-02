@@ -15,14 +15,14 @@ final class LogsController
 
     public function list(Request $request, Response $response): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'logs.read');
         $items = self::names();
         return Json::respond($response, ['items' => $items, 'total' => count($items)]);
     }
 
     public function get(Request $request, Response $response, array $args): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'logs.read');
         $path = self::find($args['name']);
         $query = $request->getQueryParams();
         $start = self::integer($query['start'] ?? '0', 'start', 0, 1000000);
@@ -107,7 +107,7 @@ final class LogsController
 
     public function clear(Request $request, Response $response, array $args): Response
     {
-        Auth::requireAdmin($request);
+        Auth::requireAdminOrPro($request, 'logs.clear');
         self::find($args['name']);
         if (\log::clear($args['name']) !== true) {
             throw new ApiError(409, 'log_not_clearable', 'Le journal ne peut pas être vidé.');

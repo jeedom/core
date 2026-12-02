@@ -42,6 +42,7 @@ final class Auth implements MiddlewareInterface
         try {
             return $handler->handle($request->withAttribute('user', $user)->withAttribute('restSessionId', $session['id'])
                 ->withAttribute('cloudServiceSession', $cloudService)
+                ->withAttribute('proServiceSession', $session['mode'] === 'api' && $session['scope'] === ProService::SCOPE)
                 ->withAttribute('daemonPluginId', $session['mode'] === 'daemon' ? $session['scope'] : null)
                 ->withAttribute('webSessionId', $transport === 'web' ? $session['id'] : null)
                 ->withAttribute('webSessionRemembered', $transport === 'web' && (bool) $session['remembered'])
@@ -88,6 +89,9 @@ final class Auth implements MiddlewareInterface
         if (CloudService::isLogin($user->getLogin()) || $scope === CloudService::SCOPE) {
             return $mode === 'api' && $scope === CloudService::SCOPE && CloudService::isAccount($user);
         }
+        if (ProService::isLogin($user->getLogin()) || $scope === ProService::SCOPE) {
+            return $mode === 'api' && $scope === ProService::SCOPE && ProService::isAccount($user);
+        }
         if ((int) $user->getOptions('localOnly', 0) === 1 && \network::getUserLocation() !== 'internal') {
             return false;
         }
@@ -109,6 +113,10 @@ final class Auth implements MiddlewareInterface
             if (CloudService::allows($request)) {
                 return;
             }
+        } elseif ($session['mode'] === 'api' && $session['scope'] === ProService::SCOPE) {
+            if (ProService::allows($request, $session['id'])) {
+                return;
+            }
         } elseif ($session['mode'] === 'daemon') {
             $base = '/api/v1/plugins/' . $session['scope'];
             if ($method === 'POST' && ($path === $base . '/daemon/messages'
@@ -122,6 +130,14 @@ final class Auth implements MiddlewareInterface
             return;
         }
         throw new ApiError(403, 'scope_forbidden', 'Action hors du périmètre de cet accès.');
+    }
+
+    public static function requireAdminOrPro(ServerRequestInterface $request, string $permission): void
+    {
+        if ($request->getAttribute('proServiceSession') === true && ProService::permission($request) === $permission) {
+            return;
+        }
+        self::requireAdmin($request);
     }
 
     public static function requireAdmin(ServerRequestInterface $request): void
