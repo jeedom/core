@@ -1467,7 +1467,6 @@
         "Désactivé": "使用禁止",
         "Accès API TTS": "TTSのAPIへのアクセス",
         "Localhost": "ローカルホスト",
-        "Clé API Pro": "API Proキー",
         "Clé Market": "主要市場",
         "Interdire les méthodes api (regexp)": "Interdire les methodes api (regexp)",
         "N'autoriser que les méthodes api (regexp)": "N'autoriser que les methodes api (regexp)",
@@ -3264,24 +3263,6 @@
     },
     "core\/api\/marketApi.php": {
         "Tous les crons sont actuellement désactivés": "すべてのcronは現在無効になっています"
-    },
-    "core\/api\/proApi.php": {
-        "Vous n\\'êtes pas autorisé à effectuer cette action": "このアクションを実行する権限がありません",
-        "Erreur cron : les crons sont désactivés. Allez dans Administration -> Moteur de tâches pour les réactiver": "Cronエラー：cronは無効です。 [管理]-> [タスクエンジン]に移動して、再度アクティブにします。",
-        "Erreur scénario : tous les scénarios sont désactivés. Allez dans Outils -> Scénarios pour les réactiver": "シナリオエラー：すべてのシナリオが無効になっています。 [ツール]-> [シナリオ]に移動して、それらを再度アクティブにします。",
-        "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist.": "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist",
-        "Type incorrect (classe commande inexistante)": "無効なタイプ（存在しない注文クラス）",
-        "Commande introuvable :": "注文が見つかりません：",
-        "Scénario exécuté sur appel API": "API呼び出しで実行されるシナリオ",
-        "Impossible d\\'ajouter une box Jeedom non esclave à un réseau Jeedom": "スレーブではないJeedomボックスをJeedomネットワークに追加できません",
-        "Seul un maître peut recevoir une sauvegarde": "マスターのみがバックアップを受信できます",
-        "Aucun esclave correspondant à l\\'ID :": "IDに対応するスレーブはありません：",
-        "Répertoire de téléversement non trouvé :": "アップロードディレクトリが見つかりません：",
-        "La taille du fichier est trop importante (maximum 50Mo)": "ファイルサイズが大きすぎます（最大50MB）",
-        "Impossible de téléverser le fichier": "ファイルをアップロードできません",
-        "Seul un esclave peut restaurer une sauvegarde": "スレーブのみがバックアップを復元できます",
-        "Impossible de trouver l\\'objet associé :": "関連するオブジェクトが見つかりません：",
-        "Aucune méthode correspondante :": "対応する方法はありません："
     },
     "core\/api\/jeeApi.php": {
         "Commande inconnue ou Token invalide": "不明なコマンド \/ Token invalide",

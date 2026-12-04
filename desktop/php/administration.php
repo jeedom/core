@@ -4,7 +4,7 @@ if (!isConnect('admin')) {
 }
 
 $repos = update::listRepo();
-$keys = array('api', 'apipro', 'apitts', 'dns::token', 'market::allowDNS', 'ldap::enable', 'apimarket');
+$keys = array('api', 'apitts', 'dns::token', 'market::allowDNS', 'ldap::enable', 'apimarket');
 global $JEEDOM_INTERNAL_CONFIG;
 $configs = config::byKeys($keys);
 user::isBan();
@@ -2090,32 +2090,6 @@ $productName = config::byKey('product_name');
 									<option value="enable">{{Activé}}</option>
 									<option value="whiteip">{{IP blanche}}</option>
 									<option value="localhost">{{Localhost}}</option>
-									<option value="disable">{{Désactivé}}</option>
-								</select>
-							</div>
-						</div>
-						<div class="form-group">
-							<label class="col-lg-2 col-md-3 col-sm-4 col-xs-12 control-label">{{Clé API Pro}}
-								<sup><i class="fas fa-question-circle" tooltip="{{Clé API Pro}}"></i></sup>
-							</label>
-							<div class="col-lg-5 col-md-5 col-sm-7 col-xs-12">
-								<div class="input-group">
-									<input class="inputPassword span_apikey roundedLeft form-control" readonly value="<?php echo $configs['apipro']; ?>">
-									<span class="input-group-btn">
-										<a class="btn btn-default form-control bt_regenerate_api" data-plugin="apipro"><i class="fas fa-sync"></i></a>
-									</span>
-									<span class="input-group-btn">
-										<a class="btn btn-default form-control bt_showPass"><i class="fas fa-eye"></i></a>
-									</span>
-									<span class="input-group-btn">
-										<a class="btn btn-default form-control bt_copyPass roundedRight"><i class="far fa-copy"></i></a>
-									</span>
-								</div>
-							</div>
-							<label class="col-lg-2 col-md-2 col-sm-4 col-xs-12 control-label">{{Accès API}}</label>
-							<div class="col-lg-2 col-md-2 col-sm-4 col-xs-12">
-								<select class="form-control configKey" data-l1key="api::apipro::mode">
-									<option value="enable">{{Activé}}</option>
 									<option value="disable">{{Désactivé}}</option>
 								</select>
 							</div>

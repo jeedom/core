@@ -254,7 +254,6 @@ class log extends AbstractLogger {
 		// if a new core log is added to the codebase, add it here to prevent a plugin with the same name from protecting it by mistake.
 		static $coreLogNames = [
 			'api',
-			'apipro',
 			'audit',
 			'backup',
 			'cmd',

@@ -339,22 +339,6 @@
         "Tous les crons sont actuellement désactivés": "All crons are currently disabled",
         "Vous n\\'êtes pas autorisé à effectuer cette action, IP :": "You are not authorized to perform this action, IP :"
     },
-    "core\/api\/proApi.php": {
-        "Allez sur Administration -> Configuration -> Réseaux, puis configurez correctement la partie réseau": "Go to Administration -> Configuration -> Networks, then configure the network part correctly",
-        "Aucune méthode correspondante :": "No corresponding method:",
-        "Commande introuvable :": "Command not found:",
-        "Erreur cron : les crons sont désactivés. Allez dans Administration -> Moteur de tâches pour les réactiver": "Cron error: crons are disabled. Go to Administration -> Task Engine to reactivate them",
-        "Erreur scénario : tous les scénarios sont désactivés. Allez dans Outils -> Scénarios pour les réactiver": "Scenario error: all scenarios are disabled. Go to Tools -> Scenarios to reactivate them",
-        "Impossible de trouver l\\'objet associé :": "Unable to find the associated object:",
-        "Le paramètre \"state\" ne peut être vide et doit avoir pour valeur [run,stop,enable,disable]": "The \"state\" parameter cannot be empty and must have the value [run, stop, enable, disable]",
-        "Requête invalide. Version JSON-RPC invalide :": "Invalid request. Invalid JSON-RPC version:",
-        "Scénario exécuté sur appel API": "Scenario executed on API call",
-        "Si vous êtes en version 5.4.x, on vous indiquera quand la version 5.5 sera obligatoire": "If you are in version 5.4.x, we will tell you when version 5.5 will be mandatory",
-        "Type incorrect (classe commande inexistante)": "Invalid type (non-existent command class)",
-        "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist.": "Your cache is not saved. When restarting, some information may be lost. Try to start (from the task engine) the cache :: persist task",
-        "Vous n\\'êtes pas autorisé à effectuer cette action": "You are not allowed to perform this action",
-        "connexion valide et verifiée :": "valid and verified connection:"
-    },
     "core\/api\/tts.php": {
         "Aucun texte à dire": "No text to say",
         "Erreur aucun fichier trouvé à supprimer alors que le répertoire fait :": "Error no file found to delete while the directory size is:",
@@ -4114,7 +4098,6 @@
         "Champs recherche utilisateur": "User search fields",
         "Clé": "Key",
         "Clé API": "API key",
-        "Clé API Pro": "Pro API key",
         "Clé API globale": "Global API key",
         "Clé Market": "Market Key",
         "Clé d'installation": "Installation key",

@@ -3033,25 +3033,6 @@
     "core\/api\/marketApi.php": {
         "Tous les crons sont actuellement désactivés": "Tüm crons şu anda devre dışı"
     },
-    "core\/api\/proApi.php": {
-        "Requête invalide. Version JSON-RPC invalide :": "Geçersiz istek. Geçersiz JSON-RPC sürümü:",
-        "Vous n\\'êtes pas autorisé à effectuer cette action": "Bu işlemi gerçekleştirme yetkiniz yok",
-        "Erreur cron : les crons sont désactivés. Allez dans Administration -> Moteur de tâches pour les réactiver": "Cron hatası: crons devre dışı. Bunları yeniden etkinleştirmek için Yönetim -> Görev Motoru'na gidin",
-        "Erreur scénario : tous les scénarios sont désactivés. Allez dans Outils -> Scénarios pour les réactiver": "Senaryo hatası: tüm senaryolar devre dışı bırakıldı. Yeniden etkinleştirmek için Araçlar -> Senaryolar'a gidin",
-        "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist.": "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist",
-        "Type incorrect (classe commande inexistante)": "Geçersiz tür (var olmayan sipariş sınıfı)",
-        "Commande introuvable :": "Sipariş bulunamadı:",
-        "Scénario exécuté sur appel API": "API çağrısında senaryo yürütüldü",
-        "Impossible d\\'ajouter une box Jeedom non esclave à un réseau Jeedom": "Jeedom ağına bağımlı olmayan bir Jeedom kutusu eklenemiyor",
-        "Seul un maître peut recevoir une sauvegarde": "Yalnızca bir master yedek alabilir",
-        "Aucun esclave correspondant à l\\'ID :": "Kimliğe karşılık gelen köle yok:",
-        "Répertoire de téléversement non trouvé :": "Yükleme dizini bulunamadı:",
-        "La taille du fichier est trop importante (maximum 50Mo)": "Dosya boyutu çok büyük (maksimum 50 MB)",
-        "Impossible de téléverser le fichier": "Dosya yüklenemiyor",
-        "Seul un esclave peut restaurer une sauvegarde": "Yalnızca bir bağımlı yedeklemeyi geri yükleyebilir",
-        "Impossible de trouver l\\'objet associé :": "İlişkili nesne bulunamıyor:",
-        "Aucune méthode correspondante :": "Karşılık gelen yöntem yok:"
-    },
     "core\/api\/jeeApi.php": {
         "Commande inconnue ou Token invalide": "Bilinmeyen komut veya Geçersiz simge",
         "Vous n\\'êtes pas autorisé à effectuer cette action": "Bu işlemi gerçekleştirme yetkiniz yok",

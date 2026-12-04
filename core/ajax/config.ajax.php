@@ -37,15 +37,16 @@ try {
 		} else if (init('plugin') == 'apimarket') {
 			config::save('apimarket', config::genKey());
 			ajax::success(config::byKey('apimarket'));
-		} else if (init('plugin') == 'apipro') {
-			config::save('apipro', config::genKey());
-			ajax::success(config::byKey('apipro'));
 		} else if (init('plugin') == 'apitts') {
 			config::save('apitts', config::genKey());
 			ajax::success(config::byKey('apitts'));
 		} else {
-			config::save('api', config::genKey(), init('plugin'));
-			ajax::success(config::byKey('api', init('plugin')));
+			$plugin = init('plugin');
+			if (!plugin::isInstalled($plugin)) {
+				throw new Exception(__('Plugin introuvable', __FILE__));
+			}
+			config::save('api', config::genKey(), $plugin);
+			ajax::success(config::byKey('api', $plugin));
 		}
 	}
 

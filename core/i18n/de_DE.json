@@ -339,22 +339,6 @@
         "Tous les crons sont actuellement désactivés": "Alle Crones sind derzeit deaktiviert",
         "Vous n\\'êtes pas autorisé à effectuer cette action, IP :": "Sie sind nicht berechtigt, diese Aktion auszuführen, IP:"
     },
-    "core\/api\/proApi.php": {
-        "Allez sur Administration -> Configuration -> Réseaux, puis configurez correctement la partie réseau": "Gehen Sie zu Administration -> Konfiguration -> Netzwerke und konfigurieren Sie den Netzwerkteil korrekt",
-        "Aucune méthode correspondante :": "Keine entsprechende Methode:",
-        "Commande introuvable :": "Bestellung nicht gefunden:",
-        "Erreur cron : les crons sont désactivés. Allez dans Administration -> Moteur de tâches pour les réactiver": "Cron-Fehler: Cron sind deaktiviert. Gehen Sie zu Administration -> Task Engine, um sie wieder zu aktivieren",
-        "Erreur scénario : tous les scénarios sont désactivés. Allez dans Outils -> Scénarios pour les réactiver": "Szenariofehler: Alle Szenarien sind deaktiviert. Gehen Sie zu Tools -> Szenarien, um sie wieder zu aktivieren",
-        "Impossible de trouver l\\'objet associé :": "Das zugehörige Objekt konnte nicht gefunden werden:",
-        "Le paramètre \"state\" ne peut être vide et doit avoir pour valeur [run,stop,enable,disable]": "Der Parameter \"state\" darf nicht leer sein und muss den Wert [run, stop, enable, disable] haben",
-        "Requête invalide. Version JSON-RPC invalide :": "Ungültige Anfrage. Ungültige JSON-RPC-Version:",
-        "Scénario exécuté sur appel API": "Szenario beim API-Aufruf ausgeführt",
-        "Si vous êtes en version 5.4.x, on vous indiquera quand la version 5.5 sera obligatoire": "Wenn Sie sich in Version 5.4.x befinden, teilen wir Ihnen mit, wann Version 5.5 obligatorisch ist",
-        "Type incorrect (classe commande inexistante)": "Ungültiger Typ (nicht vorhandene Auftragsklasse)",
-        "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist.": "Ihr Cache wird nicht gespeichert. Beim Neustart können einige Informationen verloren gehen. Versuchen Sie, die Task cache :: persist (über die Task-Engine) zu starten",
-        "Vous n\\'êtes pas autorisé à effectuer cette action": "Sie sind nicht berechtigt, diese Aktion durchzuführen",
-        "connexion valide et verifiée :": "gültige und überprüfte Verbindung:"
-    },
     "core\/api\/tts.php": {
         "Aucun texte à dire": "Kein Text zu sagen",
         "Erreur aucun fichier trouvé à supprimer alors que le répertoire fait :": "Fehler Es wurde keine Datei zum Löschen gefunden, während das Verzeichnis Folgendes tut:",
@@ -4114,7 +4098,6 @@
         "Champs recherche utilisateur": "Benutzersuche Felder",
         "Clé": "Schlüssel",
         "Clé API": "API Schlüssel",
-        "Clé API Pro": "Pro API-Schlüssel",
         "Clé API globale": "Globaler API-Schlüssel",
         "Clé Market": "Markt schlüsse",
         "Clé d'installation": "Installationsschlüssel",

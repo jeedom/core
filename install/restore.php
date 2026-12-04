@@ -107,9 +107,10 @@ try {
 		'.git',
 		'.log',
 		'core/config/common.config.php',
-		// Éviter de réinstaller l’ancienne URL de suivi depuis une archive.
+		// Éviter de réinstaller des points d’entrée supprimés depuis une archive.
 		'api/v1/restore-status.php',
 		'api/v1/restore-status.class.php',
+		'core/api/proApi.php',
 		'/vendor',
 		config::byKey('backup::path'),
 	);

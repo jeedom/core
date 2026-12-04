@@ -88,6 +88,9 @@ final class Auth implements MiddlewareInterface
         if (CloudService::isLogin($user->getLogin()) || $scope === CloudService::SCOPE) {
             return $mode === 'api' && $scope === CloudService::SCOPE && CloudService::isAccount($user);
         }
+        if ($mode === 'api' && !in_array($scope, ['', \session::MCP_SCOPE], true)) {
+            return false;
+        }
         if ((int) $user->getOptions('localOnly', 0) === 1 && \network::getUserLocation() !== 'internal') {
             return false;
         }

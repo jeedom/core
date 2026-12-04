@@ -55,7 +55,7 @@ if (init('type') != '') {
 			die();
 		}
 		$plugin = init('plugin', 'core');
-		if (in_array($plugin, array('apitts', 'apipro', 'apimarket'))) {
+		if (in_array($plugin, array('apitts', 'apimarket'))) {
 			throw new Exception(__("Vous n'êtes pas autorisé à effectuer cette action", __FILE__));
 		}
 		if (!jeedom::apiAccess(init('apikey', init('api')), $plugin)) {
@@ -328,7 +328,7 @@ try {
 	if (!isset($params['plugin']) || $params['plugin'] == '') {
 		$params['plugin'] = 'core';
 	}
-	if (in_array($params['plugin'], array('apitts', 'apipro', 'apimarket'))) {
+	if (in_array($params['plugin'], array('apitts', 'apimarket'))) {
 		throw new Exception(__("Vous n'êtes pas autorisé à effectuer cette action", __FILE__), -32001);
 	}
 

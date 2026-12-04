@@ -2665,11 +2665,6 @@
     "core\/api\/marketApi.php": {
         "Tous les crons sont actuellement désactivés": "Semua cron saat ini dinonaktifkan"
     },
-    "core\/api\/proApi.php": {
-        "Erreur cron : les crons sont désactivés. Allez dans Administration -> Moteur de tâches pour les réactiver": "Cron error: cron dinonaktifkan. Pergi ke Administrasi -> Task Engine untuk mengaktifkan",
-        "Erreur scénario : tous les scénarios sont désactivés. Allez dans Outils -> Scénarios pour les réactiver": "Kesalahan skenario: semua skenario dinonaktifkan. Pergi ke Tools -> Skenario untuk mengaktifkan",
-        "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist.": "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist"
-    },
     "core\/api\/jeeApi.php": {
         "Appels de": "Panggilan"
     },

@@ -646,7 +646,6 @@ class jeedom {
 	public static function getApiKey(string $_plugin = 'core', string $_mode = 'enable') {
 		$map = [
 			'core'      => 'api',
-			'apipro'    => 'apipro',
 			'apitts'    => 'apitts',
 			'apimarket' => 'apimarket',
 		];
@@ -712,7 +711,7 @@ class jeedom {
 		if (trim($_apikey) == '' || strlen($_apikey) < 16) {
 			return false;
 		}
-		// an user apikey can only be used if an explicit apikey (apipro, apitts, apimarket or a plugin api key) was NOT provided
+		// an user apikey can only be used if an explicit apikey (apitts, apimarket or a plugin api key) was NOT provided
 		$user = $_plugin === 'core' ? user::byHash($_apikey) : null;
 		if (is_object($user)) {
 			if ($user->getEnable() == 0 || \Jeedom\Api\Rest\CloudService::isLogin($user->getLogin())

@@ -339,22 +339,6 @@
         "Tous les crons sont actuellement désactivés": "Tutti i croni sono attualmente disabilitati",
         "Vous n\\'êtes pas autorisé à effectuer cette action, IP :": "Non sei autorizzato a eseguire questa operazione, IP:"
     },
-    "core\/api\/proApi.php": {
-        "Allez sur Administration -> Configuration -> Réseaux, puis configurez correctement la partie réseau": "Vai su Amministrazione -> Configurazione -> Reti, quindi configura correttamente la sezione relativa alla rete",
-        "Aucune méthode correspondante :": "Nessun metodo corrispondente:",
-        "Commande introuvable :": "Ordine non trovato:",
-        "Erreur cron : les crons sont désactivés. Allez dans Administration -> Moteur de tâches pour les réactiver": "Errore cron: i croni sono disabilitati. Vai su Amministrazione -> Task Engine per riattivarli",
-        "Erreur scénario : tous les scénarios sont désactivés. Allez dans Outils -> Scénarios pour les réactiver": "Errore scenario: tutti gli scenari sono disabilitati. Vai su Strumenti -> Scenari per riattivarli",
-        "Impossible de trouver l\\'objet associé :": "Impossibile trovare l'oggetto associato:",
-        "Le paramètre \"state\" ne peut être vide et doit avoir pour valeur [run,stop,enable,disable]": "Il parametro \"state\" non può essere vuoto e deve avere come valore [run,stop,enable,disable]",
-        "Requête invalide. Version JSON-RPC invalide :": "Richiesta non valida Versione JSON-RPC non valida:",
-        "Scénario exécuté sur appel API": "Scenario eseguito su chiamata API",
-        "Si vous êtes en version 5.4.x, on vous indiquera quand la version 5.5 sera obligatoire": "Se state utilizzando la versione 5.4.x, vi verrà comunicato quando la versione 5.5 diventerà obbligatoria",
-        "Type incorrect (classe commande inexistante)": "Tipo non valido (classe di ordine inesistente)",
-        "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist.": "Votre cache n\\'est pas sauvegardé. En cas de redémarrage, certaines informations peuvent être perdues. Essayez de lancer (à partir du moteur de tâches) la tâche cache::persist",
-        "Vous n\\'êtes pas autorisé à effectuer cette action": "Non sei autorizzato a eseguire questa operazione",
-        "connexion valide et verifiée :": "connessione valida e verificata:"
-    },
     "core\/api\/tts.php": {
         "Aucun texte à dire": "Nessun testo da dire",
         "Erreur aucun fichier trouvé à supprimer alors que le répertoire fait :": "Errore nessun file trovato da eliminare mentre la directory fa:",
@@ -4114,7 +4098,6 @@
         "Champs recherche utilisateur": "Utente i campi di ricerca",
         "Clé": "Chiave",
         "Clé API": "Chiave API",
-        "Clé API Pro": "Chiave API Pro",
         "Clé API globale": "Chiave API globale",
         "Clé Market": "Mercato chiave",
         "Clé d'installation": "Chiave di installazione",

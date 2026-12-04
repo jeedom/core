@@ -39,7 +39,6 @@ class config {
 	private static $encryptKey = [
 		'api',
 		'apimarket',
-		'apipro',
 		'apitts',
 		'dns::token',
 		'github::token',

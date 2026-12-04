@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 require dirname(__DIR__, 2) . '/core/class/session.class.php';
+require dirname(__DIR__, 2) . '/core/class/supportAccess.class.php';
 
 use Jeedom\Api\Rest\ApiError;
 use Jeedom\Api\Rest\Auth;
@@ -14,10 +15,11 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Response;
 
 final class user {
+    public static string $login = CloudService::LOGIN;
     public static function byId($id): self { return new self(); }
     public static function isBan(): bool { return false; }
     public function isValidAndEnabled(): bool { return true; }
-    public function getLogin(): string { return CloudService::LOGIN; }
+    public function getLogin(): string { return self::$login; }
     public function getPassword(): string { return 'fixture'; }
     public function getOptions($key, $default = '') { return $key === 'cloudService::technical' ? 1 : $default; }
 }
@@ -68,3 +70,24 @@ if (DB::$updates !== [['id' => DB::$session['id'], 'userAgent' => 'Jeedom cloud 
     throw new RuntimeException('Cloud callback must update the stored User-Agent once, while preserving the session IP.');
 }
 echo "OK Cloud session User-Agent follows the authenticated callback\n";
+
+user::$login = 'Jeedom Pro Service';
+DB::$session['scope'] = 'pro-service';
+if (Auth::identity($token, 'api') !== null) {
+    throw new RuntimeException('An old Pro session still resolves as an API identity.');
+}
+try {
+    $auth->process($request->withUri($request->getUri()->withPath('/api/v1/objects')), $handler);
+    throw new RuntimeException('An old Pro session reached the standard API.');
+} catch (ApiError $error) {
+    if ($error->errorCode !== 'session_access_forbidden') {
+        throw $error;
+    }
+}
+
+user::$login = 'standard';
+DB::$session['scope'] = '';
+if (Auth::identity($token, 'api') === null) {
+    throw new RuntimeException('A standard API session was rejected.');
+}
+echo "OK old Pro sessions are rejected and standard API sessions still resolve\n";
