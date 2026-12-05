@@ -21,6 +21,7 @@ final class DesignsController
     private const IMAGES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif'];
     private const MAX_IMAGE = 5000000;
     private const MAX_ITEMS = 1000;
+    private const MAX_COLUMNS = 12;
 
     public function list(Request $request, Response $response): Response
     {
@@ -42,7 +43,7 @@ final class DesignsController
     public function create(Request $request, Response $response): Response
     {
         Auth::requireAdmin($request);
-        $body = self::designBody(Json::body($request));
+        $body = self::designBody(Json::body($request), true);
         if (!array_key_exists('name', $body)) {
             throw ApiError::field(422, 'validation_error', 'name', 'Ce champ est obligatoire.');
         }
@@ -156,14 +157,16 @@ final class DesignsController
     {
         $design = self::find($request, $args['id'], 'w');
         $body = Json::body($request, 1048576, preserveObjects: true);
-        self::checkFields($body, ['type', 'target_id', 'position', 'text', 'display', 'chart', 'sankey'], '');
+        self::checkFields($body, ['type', 'target_id', 'position', 'columns', 'text', 'display', 'chart', 'sankey'], '');
         $type = $body['type'] ?? null;
         if (!in_array($type, self::TYPES, true)) {
             throw ApiError::field(422, 'validation_error', 'type', 'Type d\'élément non pris en charge.');
         }
-        if (!array_key_exists('position', $body)) {
+        $grid = self::isGrid($design);
+        if (!$grid && !array_key_exists('position', $body)) {
             throw ApiError::field(422, 'validation_error', 'position', 'Ce champ est obligatoire.');
         }
+        self::validateColumns($body, $grid);
         $plan = new \plan();
         $plan->setPlanHeader_id($design->getId());
         $plan->setLink_type($type);
@@ -188,10 +191,11 @@ final class DesignsController
         $design = self::find($request, $args['id'], 'w');
         $plan = self::findItem($design, $args['itemId']);
         $body = Json::body($request, 1048576, preserveObjects: true);
-        self::checkFields($body, ['position', 'text', 'display', 'chart', 'sankey'], '');
+        self::checkFields($body, ['position', 'columns', 'text', 'display', 'chart', 'sankey'], '');
         if ($body === []) {
             throw new ApiError(422, 'validation_error', 'Au moins un champ est attendu.');
         }
+        self::validateColumns($body, self::isGrid($design));
         if (array_key_exists('text', $body) && $plan->getLink_type() !== 'text') {
             throw ApiError::field(422, 'validation_error', 'text', 'Seul un élément texte a un texte.');
         }
@@ -241,6 +245,68 @@ final class DesignsController
         $design = self::find($request, $args['id'], 'w');
         self::findItem($design, $args['itemId'])->remove();
         return $response->withStatus(204);
+    }
+
+    public function orderItems(Request $request, Response $response, array $args): Response
+    {
+        $design = self::find($request, $args['id'], 'w');
+        if (!self::isGrid($design)) {
+            throw ApiError::field(422, 'validation_error', 'ids', 'Cet ordre est réservé aux designs en grille.');
+        }
+        $body = Json::body($request, preserveObjects: true);
+        self::checkFields($body, ['ids'], '');
+        $ids = $body['ids'] ?? null;
+        if (!is_array($ids) || $ids === [] || count($ids) > self::MAX_ITEMS) {
+            throw ApiError::field(422, 'validation_error', 'ids', 'Une liste de 1 à 1 000 identifiants est attendue.');
+        }
+        $plans = (array) $design->getPlan();
+        $known = array_fill_keys(array_map(static fn ($plan) => (int) $plan->getId(), $plans), true);
+        $seen = [];
+        foreach ($ids as $index => $id) {
+            if (!is_int($id) || !isset($known[$id]) || isset($seen[$id])) {
+                throw ApiError::field(422, 'validation_error', 'ids.' . $index, 'Élément inconnu de ce design ou en double.');
+            }
+            $seen[$id] = true;
+        }
+        // Les éléments omis conservent leur ordre relatif, y compris ceux ajoutés depuis le chargement.
+        foreach (self::gridPlans($design, $plans) as $plan) {
+            $id = (int) $plan->getId();
+            if (!isset($seen[$id])) {
+                $ids[] = $id;
+            }
+        }
+        $design->setConfiguration('gridItemOrder', $ids);
+        $design->save();
+        return $response->withStatus(204);
+    }
+
+    private static function isGrid(\planHeader $design): bool
+    {
+        return $design->getConfiguration('layout') === 'grid';
+    }
+
+    private static function gridPlans(\planHeader $design, array $plans): array
+    {
+        $ranks = array_flip((array) $design->getConfiguration('gridItemOrder', []));
+        usort($plans, static function ($a, $b) use ($ranks): int {
+            $left = (int) $a->getId();
+            $right = (int) $b->getId();
+            return ($ranks[$left] ?? PHP_INT_MAX) <=> ($ranks[$right] ?? PHP_INT_MAX) ?: $left <=> $right;
+        });
+        return $plans;
+    }
+
+    private static function validateColumns(array $body, bool $grid): void
+    {
+        if (!array_key_exists('columns', $body)) {
+            return;
+        }
+        if (!$grid) {
+            throw ApiError::field(422, 'validation_error', 'columns', 'Ce champ est réservé aux designs en grille.');
+        }
+        if (!is_int($body['columns']) || $body['columns'] < 1 || $body['columns'] > self::MAX_COLUMNS) {
+            throw ApiError::field(422, 'validation_error', 'columns', 'Un entier de 1 à 12 est attendu.');
+        }
     }
 
     private static function find(Request $request, string $id, string $right): \planHeader
@@ -304,6 +370,9 @@ final class DesignsController
             $position = self::position($body['position'], 'position');
             $plan->setPosition('top', $position['top']);
             $plan->setPosition('left', $position['left']);
+        }
+        if (array_key_exists('columns', $body)) {
+            $plan->setConfiguration('gridColumns', $body['columns']);
         }
         if (array_key_exists('text', $body)) {
             if (!is_string($body['text']) || mb_strlen($body['text']) > 1000) {
@@ -466,10 +535,14 @@ final class DesignsController
         return $data;
     }
 
-    private static function designBody(array $body): array
+    private static function designBody(array $body, bool $creating = false): array
     {
-        if ($unknown = array_diff(array_keys($body), self::DESIGN_FIELDS)) {
+        $fields = $creating ? [...self::DESIGN_FIELDS, 'layout'] : self::DESIGN_FIELDS;
+        if ($unknown = array_diff(array_keys($body), $fields)) {
             throw ApiError::field(422, 'validation_error', (string) reset($unknown), 'Champ inconnu ou non modifiable.');
+        }
+        if (array_key_exists('layout', $body) && !in_array($body['layout'], ['free', 'grid'], true)) {
+            throw ApiError::field(422, 'validation_error', 'layout', 'Valeurs possibles : free, grid.');
         }
         if (array_key_exists('name', $body)) {
             $body['name'] = self::name($body['name']);
@@ -504,7 +577,7 @@ final class DesignsController
 
     private static function applyDesign(\planHeader $design, array $body): void
     {
-        $map = ['icon' => 'icon', 'width' => 'desktopSizeX', 'height' => 'desktopSizeY', 'backgroundColor' => 'backgroundColor'];
+        $map = ['icon' => 'icon', 'layout' => 'layout', 'width' => 'desktopSizeX', 'height' => 'desktopSizeY', 'backgroundColor' => 'backgroundColor'];
         foreach ($map as $field => $key) {
             if (array_key_exists($field, $body)) {
                 $design->setConfiguration($key, $body[$field]);
@@ -546,10 +619,15 @@ final class DesignsController
 
     private static function toArray(\planHeader $design): array
     {
+        $grid = self::isGrid($design);
         $plans = (array) $design->getPlan();
+        if ($grid) {
+            $plans = self::gridPlans($design, $plans);
+        }
         $displays = \display::byPlanIds(array_map(static fn ($plan) => (int) $plan->getId(), $plans));
         $path = $design->getImagePath();
         return self::summary($design) + [
+            'layout' => $grid ? 'grid' : 'free',
             'width' => max(1, (int) $design->getConfiguration('desktopSizeX', 500)),
             'height' => max(1, (int) $design->getConfiguration('desktopSizeY', 500)),
             'backgroundColor' => (string) $design->getConfiguration('backgroundColor', '#ffffff'),
@@ -570,6 +648,10 @@ final class DesignsController
             'position' => ['top' => (int) $plan->getPosition('top', 0), 'left' => (int) $plan->getPosition('left', 0)],
             'supported' => in_array($type, self::TYPES, true),
         ];
+        $columns = $plan->getConfiguration('gridColumns');
+        if (is_int($columns) && $columns >= 1 && $columns <= self::MAX_COLUMNS) {
+            $item['columns'] = $columns;
+        }
         if ($type === 'text') {
             $item['text'] = (string) $plan->getDisplay('text', '');
         }

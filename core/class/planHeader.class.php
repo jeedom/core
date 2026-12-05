@@ -91,11 +91,13 @@ class planHeader {
 		$planHeaderCopy->save();
 		$plans = (array) $this->getPlan();
 		$displays = display::byPlanIds(array_map(static fn ($plan) => (int) $plan->getId(), $plans));
+		$copiedIds = [];
 		foreach ($plans as $plan) {
 			$planCopy = clone $plan;
 			$planCopy->setId('');
 			$planCopy->setPlanHeader_id($planHeaderCopy->getId());
 			$planCopy->save();
+			$copiedIds[(int) $plan->getId()] = (int) $planCopy->getId();
 			// Les réglages d'affichage (display) suivent l'élément copié.
 			$row = $displays[(int) $plan->getId()] ?? null;
 			if ($row !== null) {
@@ -103,6 +105,16 @@ class planHeader {
 					'template' => $row->getTemplate(), 'template_parameters' => $row->getTemplateParameters(),
 				));
 			}
+		}
+		if ($this->getConfiguration('layout') === 'grid') {
+			$order = [];
+			foreach ((array) $this->getConfiguration('gridItemOrder', []) as $id) {
+				if (isset($copiedIds[$id])) {
+					$order[] = $copiedIds[$id];
+				}
+			}
+			$planHeaderCopy->setConfiguration('gridItemOrder', $order);
+			$planHeaderCopy->save();
 		}
 		$filename1 = 'planHeader' . $this->getId() . '-' . $this->getImage('sha512') . '.' . $this->getImage('type');
 		if (file_exists(__DIR__ . '/../../data/plan/' . $filename1)) {

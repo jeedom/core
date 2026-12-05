@@ -122,6 +122,7 @@ final class App
             $api->delete('/designs/{id}/background', $designs->deleteBackground(...));
             $api->post('/designs/{id}/items', $designs->createItem(...));
             $api->patch('/designs/{id}/items', $designs->moveItems(...));
+            $api->put('/designs/{id}/items/order', $designs->orderItems(...));
             $api->patch('/designs/{id}/items/{itemId}', $designs->updateItem(...));
             $api->delete('/designs/{id}/items/{itemId}', $designs->deleteItem(...));
             $reportTemplates = new ReportTemplatesController();
