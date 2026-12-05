@@ -13,8 +13,9 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  */
 final class DesignsController
 {
-    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'indicators', 'break'];
-    private const TYPES_WITHOUT_TARGET = ['text', 'chart', 'sankey', 'indicators', 'break'];
+    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'indicators', 'section', 'break'];
+    private const TYPES_WITHOUT_TARGET = ['text', 'chart', 'sankey', 'indicators', 'section', 'break'];
+    private const GRID_ONLY_TYPES = ['section', 'break'];
     private const SANKEY_PERIODS = ['live', '24h', '7d', '30d', '1y', 'today', 'month', 'year'];
     private const SANKEY_MODES = ['delta', 'sum', 'avg'];
     private const CHART_PERIODS = ['1h', '24h', '7d', '30d', '1y'];
@@ -164,11 +165,11 @@ final class DesignsController
             throw ApiError::field(422, 'validation_error', 'type', 'Type d\'élément non pris en charge.');
         }
         $grid = self::isGrid($design);
-        if ($type === 'break') {
+        if (in_array($type, self::GRID_ONLY_TYPES, true)) {
             if (!$grid) {
-                throw ApiError::field(422, 'validation_error', 'type', 'Le retour à la ligne est réservé aux designs en grille.');
+                throw ApiError::field(422, 'validation_error', 'type', 'Cet élément est réservé aux designs en grille.');
             }
-            self::checkFields($body, ['type'], '');
+            self::checkFields($body, $type === 'section' ? ['type', 'text'] : ['type'], '');
         }
         if (!$grid && !array_key_exists('position', $body)) {
             throw ApiError::field(422, 'validation_error', 'position', 'Ce champ est obligatoire.');
@@ -177,7 +178,7 @@ final class DesignsController
         $plan = new \plan();
         $plan->setPlanHeader_id($design->getId());
         $plan->setLink_type($type);
-        if ($type === 'text') {
+        if ($type === 'text' || $type === 'section') {
             if (!array_key_exists('text', $body)) {
                 throw ApiError::field(422, 'validation_error', 'text', 'Ce champ est obligatoire.');
             }
@@ -198,16 +199,18 @@ final class DesignsController
         $design = self::find($request, $args['id'], 'w');
         $plan = self::findItem($design, $args['itemId']);
         $body = Json::body($request, 1048576, preserveObjects: true);
-        if ($plan->getLink_type() === 'break') {
+        $type = $plan->getLink_type();
+        if ($type === 'break') {
             throw ApiError::field(422, 'validation_error', 'type', 'Un retour à la ligne ne possède pas de réglages.');
         }
-        self::checkFields($body, ['position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators'], '');
+        $fields = $type === 'section' ? ['text'] : ['position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators'];
+        self::checkFields($body, $fields, '');
         if ($body === []) {
             throw new ApiError(422, 'validation_error', 'Au moins un champ est attendu.');
         }
         self::validateColumns($body, self::isGrid($design));
-        if (array_key_exists('text', $body) && $plan->getLink_type() !== 'text') {
-            throw ApiError::field(422, 'validation_error', 'text', 'Seul un élément texte a un texte.');
+        if (array_key_exists('text', $body) && $type !== 'text' && $type !== 'section') {
+            throw ApiError::field(422, 'validation_error', 'text', 'Seul un texte ou un titre de section a un texte.');
         }
         $display = array_key_exists('display', $body) ? self::display($body['display']) : null;
         self::applyItem($plan, $body, $display);
@@ -239,8 +242,8 @@ final class DesignsController
             if (!is_int($id) || !isset($plans[$id]) || isset($positions[$id])) {
                 throw ApiError::field(422, 'validation_error', $field . '.id', 'Élément inconnu de ce design ou en double.');
             }
-            if ($plans[$id]->getLink_type() === 'break') {
-                throw ApiError::field(422, 'validation_error', $field . '.position', 'Le retour à la ligne se place dans l’ordre de la grille.');
+            if (in_array($plans[$id]->getLink_type(), self::GRID_ONLY_TYPES, true)) {
+                throw ApiError::field(422, 'validation_error', $field . '.position', 'Cet élément se place dans l’ordre de la grille.');
             }
             $positions[$id] = self::position($move['position'] ?? null, $field . '.position');
         }
@@ -394,10 +397,16 @@ final class DesignsController
             $plan->setConfiguration('gridColumns', $body['columns']);
         }
         if (array_key_exists('text', $body)) {
-            if (!is_string($body['text']) || mb_strlen($body['text']) > 1000) {
+            $text = $body['text'];
+            if ($plan->getLink_type() === 'section') {
+                if (!is_string($text) || trim($text) === '' || mb_strlen(trim($text)) > 100) {
+                    throw ApiError::field(422, 'validation_error', 'text', 'Un titre non vide de 100 caractères au plus est attendu.');
+                }
+                $text = trim($text);
+            } elseif (!is_string($text) || mb_strlen($text) > 1000) {
                 throw ApiError::field(422, 'validation_error', 'text', 'Un texte de 1 000 caractères au plus est attendu.');
             }
-            $plan->setDisplay('text', $body['text']);
+            $plan->setDisplay('text', $text);
         }
         $plan->save();
         if (array_key_exists('display', $body)) {
@@ -742,7 +751,7 @@ final class DesignsController
         if (is_int($columns) && $columns >= 1 && $columns <= self::MAX_COLUMNS) {
             $item['columns'] = $columns;
         }
-        if ($type === 'text') {
+        if ($type === 'text' || $type === 'section') {
             $item['text'] = (string) $plan->getDisplay('text', '');
         }
         if ($type === 'chart') {
