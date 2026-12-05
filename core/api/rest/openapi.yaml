@@ -9307,7 +9307,7 @@ components:
       description: Largeur de l'élément d'un design en grille, en nombre de colonnes.
     DesignItemType:
       type: string
-      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, break]
+      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, indicators, break]
       description: |
         `link_type` de la table `plan`. `summary` cible un objet, `plan` un autre design.
         `break` force le widget suivant à commencer une rangée et est réservé aux designs en grille.
@@ -9378,6 +9378,37 @@ components:
             Calcul sur la période, comme `mode` de `/history/totals` : `delta` pour un index
             de compteur (kWh, m³), `avg` pour une puissance. Ignoré avec `live`.
         title: { type: string, maxLength: 100 }
+    DesignIndicators:
+      type: object
+      additionalProperties: false
+      required: [title, items]
+      properties:
+        title: { type: string, maxLength: 100 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items: { $ref: '#/components/schemas/DesignIndicator' }
+    DesignIndicator:
+      type: object
+      additionalProperties: false
+      required: [cmdId]
+      properties:
+        cmdId: { type: integer, minimum: 1, description: ID unique d’une commande d’information. }
+        label: { type: string, maxLength: 80, description: Nom personnalisé. Le nom de la commande est utilisé si vide. }
+        sparkline: { type: boolean, description: Mini-courbe sur 24 h pour une commande numérique ou binaire historisée. }
+        threshold: { $ref: '#/components/schemas/DesignIndicatorThreshold' }
+    DesignIndicatorThreshold:
+      type: object
+      additionalProperties: false
+      required: [operator, value, tone]
+      properties:
+        operator:
+          type: string
+          enum: [below, above]
+          description: Applique la couleur au-dessous ou au-dessus de la valeur, seuil inclus.
+        value: { type: number }
+        tone: { type: string, enum: [warning, danger, success] }
     DesignItemDisplay:
       type: object
       additionalProperties: false
@@ -9395,12 +9426,13 @@ components:
         type:
           type: string
           description: Un des `DesignItemType`, ou un ancien type non pris en charge.
-        target_id: { type: [integer, 'null'], description: "Cible de l'élément (`link_id`) ; null pour `text`, `chart`, `sankey` et `break`." }
+        target_id: { type: [integer, 'null'], description: "Cible de l'élément (`link_id`) ; null pour `text`, `chart`, `sankey`, `indicators` et `break`." }
         position: { $ref: '#/components/schemas/DesignPosition' }
         columns: { $ref: '#/components/schemas/DesignColumns' }
         text: { type: string, description: "Contenu d'un élément `text` (texte brut, à échapper à l'affichage)." }
         chart: { $ref: '#/components/schemas/DesignChart' }
         sankey: { $ref: '#/components/schemas/DesignSankey' }
+        indicators: { $ref: '#/components/schemas/DesignIndicators' }
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
         supported: { type: boolean, description: Faux pour les anciens types que la nouvelle interface n'affiche pas. }
     DesignItemCreate:
@@ -9410,7 +9442,7 @@ components:
       description: Pour un retour à la ligne (`break`), seul le champ type est accepté.
       properties:
         type: { $ref: '#/components/schemas/DesignItemType' }
-        target_id: { type: integer, minimum: 1, description: 'Requis sauf pour `text`, `chart`, `sankey` et `break`.' }
+        target_id: { type: integer, minimum: 1, description: 'Requis sauf pour `text`, `chart`, `sankey`, `indicators` et `break`.' }
         position:
           $ref: '#/components/schemas/DesignPosition'
           description: Requise pour un design en mode libre.
@@ -9422,6 +9454,9 @@ components:
         sankey:
           $ref: '#/components/schemas/DesignSankey'
           description: Requis pour `sankey`.
+        indicators:
+          $ref: '#/components/schemas/DesignIndicators'
+          description: Requis pour `indicators`.
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
     DesignItemUpdate:
       type: object
@@ -9434,6 +9469,7 @@ components:
         text: { type: string, maxLength: 1000 }
         chart: { $ref: '#/components/schemas/DesignChart' }
         sankey: { $ref: '#/components/schemas/DesignSankey' }
+        indicators: { $ref: '#/components/schemas/DesignIndicators' }
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
     CronList:
       type: object
