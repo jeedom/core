@@ -9307,9 +9307,10 @@ components:
       description: Largeur de l'élément d'un design en grille, en nombre de colonnes.
     DesignItemType:
       type: string
-      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey]
+      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, break]
       description: |
         `link_type` de la table `plan`. `summary` cible un objet, `plan` un autre design.
+        `break` force le widget suivant à commencer une rangée et est réservé aux designs en grille.
         Les autres types existants (`view`, `graph`, `image`, `zone`) sont renvoyés en
         lecture avec `supported: false` et ne peuvent pas être créés.
     DesignChart:
@@ -9394,7 +9395,7 @@ components:
         type:
           type: string
           description: Un des `DesignItemType`, ou un ancien type non pris en charge.
-        target_id: { type: [integer, 'null'], description: "Cible de l'élément (`link_id`) ; null pour `text`, `chart` et `sankey`." }
+        target_id: { type: [integer, 'null'], description: "Cible de l'élément (`link_id`) ; null pour `text`, `chart`, `sankey` et `break`." }
         position: { $ref: '#/components/schemas/DesignPosition' }
         columns: { $ref: '#/components/schemas/DesignColumns' }
         text: { type: string, description: "Contenu d'un élément `text` (texte brut, à échapper à l'affichage)." }
@@ -9406,9 +9407,10 @@ components:
       type: object
       additionalProperties: false
       required: [type]
+      description: Pour un retour à la ligne (`break`), seul le champ type est accepté.
       properties:
         type: { $ref: '#/components/schemas/DesignItemType' }
-        target_id: { type: integer, minimum: 1, description: 'Requis sauf pour `text`, `chart` et `sankey`.' }
+        target_id: { type: integer, minimum: 1, description: 'Requis sauf pour `text`, `chart`, `sankey` et `break`.' }
         position:
           $ref: '#/components/schemas/DesignPosition'
           description: Requise pour un design en mode libre.
@@ -9425,6 +9427,7 @@ components:
       type: object
       additionalProperties: false
       minProperties: 1
+      description: Les retours à la ligne se déplacent via la route de réordonnancement de la grille.
       properties:
         position: { $ref: '#/components/schemas/DesignPosition' }
         columns: { $ref: '#/components/schemas/DesignColumns' }

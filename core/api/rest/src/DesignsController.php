@@ -13,7 +13,8 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  */
 final class DesignsController
 {
-    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey'];
+    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'break'];
+    private const TYPES_WITHOUT_TARGET = ['text', 'chart', 'sankey', 'break'];
     private const SANKEY_PERIODS = ['live', '24h', '7d', '30d', '1y', 'today', 'month', 'year'];
     private const SANKEY_MODES = ['delta', 'sum', 'avg'];
     private const CHART_PERIODS = ['1h', '24h', '7d', '30d', '1y'];
@@ -163,6 +164,12 @@ final class DesignsController
             throw ApiError::field(422, 'validation_error', 'type', 'Type d\'élément non pris en charge.');
         }
         $grid = self::isGrid($design);
+        if ($type === 'break') {
+            if (!$grid) {
+                throw ApiError::field(422, 'validation_error', 'type', 'Le retour à la ligne est réservé aux designs en grille.');
+            }
+            self::checkFields($body, ['type'], '');
+        }
         if (!$grid && !array_key_exists('position', $body)) {
             throw ApiError::field(422, 'validation_error', 'position', 'Ce champ est obligatoire.');
         }
@@ -178,7 +185,7 @@ final class DesignsController
             if (!array_key_exists($type, $body)) {
                 throw ApiError::field(422, 'validation_error', $type, 'Ce champ est obligatoire.');
             }
-        } else {
+        } elseif (!in_array($type, self::TYPES_WITHOUT_TARGET, true)) {
             $plan->setLink_id(self::target($type, $body['target_id'] ?? null, $request));
         }
         $display = array_key_exists('display', $body) ? self::display($body['display']) : null;
@@ -191,6 +198,9 @@ final class DesignsController
         $design = self::find($request, $args['id'], 'w');
         $plan = self::findItem($design, $args['itemId']);
         $body = Json::body($request, 1048576, preserveObjects: true);
+        if ($plan->getLink_type() === 'break') {
+            throw ApiError::field(422, 'validation_error', 'type', 'Un retour à la ligne ne possède pas de réglages.');
+        }
         self::checkFields($body, ['position', 'columns', 'text', 'display', 'chart', 'sankey'], '');
         if ($body === []) {
             throw new ApiError(422, 'validation_error', 'Au moins un champ est attendu.');
@@ -228,6 +238,9 @@ final class DesignsController
             $id = $move['id'] ?? null;
             if (!is_int($id) || !isset($plans[$id]) || isset($positions[$id])) {
                 throw ApiError::field(422, 'validation_error', $field . '.id', 'Élément inconnu de ce design ou en double.');
+            }
+            if ($plans[$id]->getLink_type() === 'break') {
+                throw ApiError::field(422, 'validation_error', $field . '.position', 'Le retour à la ligne se place dans l’ordre de la grille.');
             }
             $positions[$id] = self::position($move['position'] ?? null, $field . '.position');
         }
@@ -644,7 +657,7 @@ final class DesignsController
         $item = [
             'id' => (int) $plan->getId(),
             'type' => $type,
-            'target_id' => in_array($type, ['text', 'chart', 'sankey'], true) ? null : (int) $plan->getLink_id(),
+            'target_id' => in_array($type, self::TYPES_WITHOUT_TARGET, true) ? null : (int) $plan->getLink_id(),
             'position' => ['top' => (int) $plan->getPosition('top', 0), 'left' => (int) $plan->getPosition('left', 0)],
             'supported' => in_array($type, self::TYPES, true),
         ];
