@@ -461,11 +461,11 @@ final class CmdsController
      * Type et valide chaque option selon le sous-type. cmd::execCmd remplace ensuite #123# par la
      * valeur de la commande 123 sans contrôle de droits : aucune référence n'est donc acceptée.
      */
-    private static function execOptions(\cmd $cmd, array $options): array
+    public static function execOptions(\cmd $cmd, array $options, string $path = 'options'): array
     {
         $allowed = self::EXEC_OPTIONS[$cmd->getSubType()] ?? [];
         foreach ($options as $name => $value) {
-            $field = 'options.' . $name;
+            $field = $path . '.' . $name;
             if (!in_array($name, $allowed, true)) {
                 throw ApiError::field(422, 'validation_error', $field, 'Option inconnue pour ce sous-type de commande.');
             }

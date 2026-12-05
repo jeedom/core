@@ -13,8 +13,9 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  */
 final class DesignsController
 {
-    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'indicators', 'statusTable', 'section', 'break'];
-    private const TYPES_WITHOUT_TARGET = ['text', 'chart', 'sankey', 'indicators', 'statusTable', 'section', 'break'];
+    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'indicators', 'statusTable', 'shortcut', 'actionGroup', 'section', 'break'];
+    private const CONFIG_TYPES = ['chart', 'sankey', 'indicators', 'statusTable', 'shortcut', 'actionGroup'];
+    private const TYPES_WITHOUT_TARGET = [...self::CONFIG_TYPES, 'text', 'section', 'break'];
     private const GRID_ONLY_TYPES = ['section', 'break'];
     private const WATCH_SUBTYPES = ['active' => 'binary', 'inactive' => 'binary', 'below' => 'numeric', 'above' => 'numeric', 'equals' => 'string'];
     private const SANKEY_PERIODS = ['live', '24h', '7d', '30d', '1y', 'today', 'month', 'year'];
@@ -160,7 +161,7 @@ final class DesignsController
     {
         $design = self::find($request, $args['id'], 'w');
         $body = Json::body($request, 1048576, preserveObjects: true);
-        self::checkFields($body, ['type', 'target_id', 'position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators', 'statusTable'], '');
+        self::checkFields($body, ['type', 'target_id', 'position', 'columns', 'text', 'display', ...self::CONFIG_TYPES], '');
         $type = $body['type'] ?? null;
         if (!in_array($type, self::TYPES, true)) {
             throw ApiError::field(422, 'validation_error', 'type', 'Type d\'élément non pris en charge.');
@@ -183,7 +184,7 @@ final class DesignsController
             if (!array_key_exists('text', $body)) {
                 throw ApiError::field(422, 'validation_error', 'text', 'Ce champ est obligatoire.');
             }
-        } elseif (in_array($type, ['chart', 'sankey', 'indicators', 'statusTable'], true)) {
+        } elseif (in_array($type, self::CONFIG_TYPES, true)) {
             if (!array_key_exists($type, $body)) {
                 throw ApiError::field(422, 'validation_error', $type, 'Ce champ est obligatoire.');
             }
@@ -191,7 +192,7 @@ final class DesignsController
             $plan->setLink_id(self::target($type, $body['target_id'] ?? null, $request));
         }
         $display = array_key_exists('display', $body) ? self::display($body['display']) : null;
-        self::applyItem($plan, $body, $display);
+        self::applyItem($plan, $body, $display, $request);
         return Json::respond($response, self::item($plan, \display::byPlanIds([(int) $plan->getId()])), 201);
     }
 
@@ -204,7 +205,7 @@ final class DesignsController
         if ($type === 'break') {
             throw ApiError::field(422, 'validation_error', 'type', 'Un retour à la ligne ne possède pas de réglages.');
         }
-        $fields = $type === 'section' ? ['text'] : ['position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators', 'statusTable'];
+        $fields = $type === 'section' ? ['text'] : ['position', 'columns', 'text', 'display', ...self::CONFIG_TYPES];
         self::checkFields($body, $fields, '');
         if ($body === []) {
             throw new ApiError(422, 'validation_error', 'Au moins un champ est attendu.');
@@ -214,7 +215,7 @@ final class DesignsController
             throw ApiError::field(422, 'validation_error', 'text', 'Seul un texte ou un titre de section a un texte.');
         }
         $display = array_key_exists('display', $body) ? self::display($body['display']) : null;
-        self::applyItem($plan, $body, $display);
+        self::applyItem($plan, $body, $display, $request);
         return Json::respond($response, self::item($plan, \display::byPlanIds([(int) $plan->getId()])));
     }
 
@@ -369,7 +370,7 @@ final class DesignsController
         return $id;
     }
 
-    private static function applyItem(\plan $plan, array $body, ?array $display): void
+    private static function applyItem(\plan $plan, array $body, ?array $display, Request $request): void
     {
         if (array_key_exists('chart', $body)) {
             if ($plan->getLink_type() !== 'chart') {
@@ -395,6 +396,26 @@ final class DesignsController
             }
             $plan->setDisplay('statusTable', self::statusTable($body['statusTable'], (array) $plan->getDisplay('statusTable', [])));
         }
+        if (array_key_exists('shortcut', $body)) {
+            $type = $plan->getLink_type();
+            if ($type !== 'shortcut' && $type !== 'plan') {
+                throw ApiError::field(422, 'validation_error', 'shortcut', 'Seul un raccourci a ces réglages.');
+            }
+            $previous = $type === 'plan' ? ['designId' => (int) $plan->getLink_id()] : (array) $plan->getDisplay('shortcut', []);
+            $config = self::shortcut($body['shortcut'], $previous, (int) $plan->getPlanHeader_id(), $request);
+            $plan->setDisplay('shortcut', $config);
+            $plan->setLink_type('shortcut');
+        }
+        if (array_key_exists('actionGroup', $body)) {
+            if ($plan->getLink_type() !== 'actionGroup') {
+                throw ApiError::field(422, 'validation_error', 'actionGroup', 'Seul un groupe d’actions a ces réglages.');
+            }
+            $plan->setDisplay('actionGroup', self::actionGroup($body['actionGroup'], (array) $plan->getDisplay('actionGroup', [])));
+        }
+        if ((array_key_exists('shortcut', $body) || array_key_exists('actionGroup', $body))
+            && strlen(json_encode($plan->getDisplay(), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)) > 65535) {
+            throw ApiError::field(422, 'validation_error', $plan->getLink_type(), 'Les réglages dépassent la taille acceptée par Jeedom.');
+        }
         if (array_key_exists('position', $body)) {
             $position = self::position($body['position'], 'position');
             $plan->setPosition('top', $position['top']);
@@ -419,6 +440,117 @@ final class DesignsController
         if (array_key_exists('display', $body)) {
             \display::replaceForPlan((int) $plan->getId(), (string) $plan->getLink_type(), (int) $plan->getLink_id(), $display);
         }
+    }
+
+    private static function buttonFields(array $data, string $field): array
+    {
+        if (!is_string($data['label'] ?? null) || mb_strlen(trim($data['label'])) > 100) {
+            throw ApiError::field(422, 'validation_error', $field . '.label', 'Un libellé de 100 caractères au plus est attendu.');
+        }
+        if (!is_string($data['icon'] ?? null) || !preg_match('/\A[a-zA-Z0-9:_-]{0,80}\z/', $data['icon'])) {
+            throw ApiError::field(422, 'validation_error', $field . '.icon', 'Une icône valide est attendue.');
+        }
+        return ['label' => trim($data['label']), 'icon' => $data['icon']];
+    }
+
+    private static function shortcut(mixed $value, array $previous, int $designId, Request $request): array
+    {
+        if (!$value instanceof \stdClass) {
+            throw ApiError::field(422, 'validation_error', 'shortcut', 'Un objet JSON est attendu.');
+        }
+        $data = (array) $value;
+        $kind = $data['kind'] ?? null;
+        $key = match ($kind) {
+            'design' => 'designId',
+            'page' => 'page',
+            'external' => 'url',
+            default => throw ApiError::field(422, 'validation_error', 'shortcut.kind', 'Destination inconnue.'),
+        };
+        self::checkFields($data, ['kind', 'label', 'icon', $key], 'shortcut.');
+        $destination = $data[$key] ?? null;
+        if ($kind === 'design') {
+            if (!is_int($destination) || $destination < 1 || ($destination === $designId && $destination !== ($previous['designId'] ?? null))) {
+                throw ApiError::field(422, 'validation_error', 'shortcut.designId', 'Choisissez un autre design.');
+            }
+            if ($destination !== ($previous['designId'] ?? null)) {
+                $design = \planHeader::byId($destination);
+                if (!is_object($design) || !$design->hasRight('r', $request->getAttribute('user'))) {
+                    throw ApiError::field(422, 'validation_error', 'shortcut.designId', 'Cible inconnue.');
+                }
+            }
+        } elseif ($kind === 'page') {
+            if (!is_string($destination) || strlen($destination) > 512 || !preg_match('~\A/[a-zA-Z][^\x00-\x20\x7f\\\\]*\z~', $destination)) {
+                throw ApiError::field(422, 'validation_error', 'shortcut.page', 'Choisissez une page Jeedom.');
+            }
+        } else {
+            if (!is_string($destination) || strlen($destination) > 2048 || filter_var($destination, FILTER_VALIDATE_URL) === false
+                || !preg_match('~\Ahttps?://~i', $destination) || parse_url($destination, PHP_URL_USER) !== null
+                || parse_url($destination, PHP_URL_PASS) !== null || str_contains($destination, '\\')) {
+                throw ApiError::field(422, 'validation_error', 'shortcut.url', 'Une adresse HTTP ou HTTPS sans identifiants est attendue.');
+            }
+        }
+        return self::buttonFields($data, 'shortcut') + ['kind' => $kind, $key => $destination];
+    }
+
+    private static function actionGroup(mixed $value, array $previous): array
+    {
+        if (!$value instanceof \stdClass) {
+            throw ApiError::field(422, 'validation_error', 'actionGroup', 'Un objet JSON est attendu.');
+        }
+        $data = (array) $value;
+        self::checkFields($data, ['label', 'icon', 'confirm', 'steps'], 'actionGroup.');
+        $button = self::buttonFields($data, 'actionGroup');
+        if ($button['label'] === '') {
+            throw ApiError::field(422, 'validation_error', 'actionGroup.label', 'Le libellé est obligatoire.');
+        }
+        if (!is_bool($data['confirm'] ?? null)) {
+            throw ApiError::field(422, 'validation_error', 'actionGroup.confirm', 'Un booléen est attendu.');
+        }
+        $steps = $data['steps'] ?? null;
+        if (!is_array($steps) || count($steps) < 1 || count($steps) > 20) {
+            throw ApiError::field(422, 'validation_error', 'actionGroup.steps', 'Choisissez entre 1 et 20 actions.');
+        }
+        $known = (array) ($previous['steps'] ?? []);
+        $validated = [];
+        foreach ($steps as $index => $step) {
+            $field = 'actionGroup.steps.' . $index;
+            if (!$step instanceof \stdClass) {
+                throw ApiError::field(422, 'validation_error', $field, 'Un objet JSON est attendu.');
+            }
+            $entry = (array) $step;
+            self::checkFields($entry, ['cmdId', 'options'], $field . '.');
+            $id = $entry['cmdId'] ?? null;
+            if (!is_int($id) || $id < 1) {
+                throw ApiError::field(422, 'validation_error', $field . '.cmdId', 'Une commande action est attendue.');
+            }
+            if (array_key_exists('options', $entry)) {
+                if (!$entry['options'] instanceof \stdClass) {
+                    throw ApiError::field(422, 'validation_error', $field . '.options', 'Un objet JSON est attendu.');
+                }
+                $entry['options'] = (array) $entry['options'];
+            }
+            $cmd = \cmd::byId($id);
+            if (!is_object($cmd) || $cmd->getType() !== 'action') {
+                if (in_array($entry, $known, true)) {
+                    $validated[] = $entry;
+                    continue;
+                }
+                throw ApiError::field(422, 'validation_error', $field . '.cmdId', 'Une commande action est attendue.');
+            }
+            $options = CmdsController::execOptions($cmd, $entry['options'] ?? [], $field . '.options');
+            $required = $cmd->getSubType() === 'message' ? 'message' : $cmd->getSubType();
+            if (in_array($required, ['slider', 'color', 'select', 'message'], true)
+                && (!array_key_exists($required, $options) || ($required === 'message' && trim($options[$required]) === ''))) {
+                throw ApiError::field(422, 'validation_error', $field . '.options.' . $required, 'Renseignez le paramètre de cette commande.');
+            }
+            foreach (['select' => 512, 'title' => 200, 'message' => 1000] as $key => $max) {
+                if (isset($options[$key]) && mb_strlen($options[$key]) > $max) {
+                    throw ApiError::field(422, 'validation_error', $field . '.options.' . $key, 'Texte trop long.');
+                }
+            }
+            $validated[] = ['cmdId' => $id] + ($options === [] ? [] : ['options' => $options]);
+        }
+        return $button + ['confirm' => $data['confirm'], 'steps' => $validated];
     }
 
     private static function statusTable(mixed $value, array $previous): array
@@ -836,17 +968,8 @@ final class DesignsController
         if ($type === 'text' || $type === 'section') {
             $item['text'] = (string) $plan->getDisplay('text', '');
         }
-        if ($type === 'chart') {
-            $item['chart'] = $plan->getDisplay('chart');
-        }
-        if ($type === 'sankey') {
-            $item['sankey'] = $plan->getDisplay('sankey');
-        }
-        if ($type === 'indicators') {
-            $item['indicators'] = $plan->getDisplay('indicators');
-        }
-        if ($type === 'statusTable') {
-            $item['statusTable'] = $plan->getDisplay('statusTable');
+        if (in_array($type, self::CONFIG_TYPES, true)) {
+            $item[$type] = $plan->getDisplay($type);
         }
         $row = $displays[(int) $plan->getId()] ?? null;
         if ($row !== null) {

@@ -2993,7 +2993,7 @@ paths:
       tags: [Designs]
       operationId: updateDesignItem
       summary: Modifier un élément
-      description: Administrateurs ayant le droit d'écriture. La cible (`type`, `target_id`) ne change pas ; supprimer puis recréer l'élément.
+      description: Administrateurs ayant le droit d'écriture. Le champ shortcut permet aussi de convertir un ancien lien vers un design.
       requestBody:
         required: true
         content:
@@ -9307,9 +9307,10 @@ components:
       description: Largeur de l'élément d'un design en grille, en nombre de colonnes.
     DesignItemType:
       type: string
-      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, indicators, statusTable, section, break]
+      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, indicators, statusTable, shortcut, actionGroup, section, break]
       description: |
-        `link_type` de la table `plan`. `summary` cible un objet, `plan` un autre design.
+        `link_type` de la table `plan`. `summary` cible un objet, `plan` est l’ancien lien vers un design.
+        `shortcut` ouvre un design, une page Jeedom ou une URL externe. `actionGroup` liste des commandes action à exécuter dans l’ordre.
         `break` force le widget suivant à commencer une rangée. `section` affiche un titre pleine largeur.
         Ces deux types sont réservés aux designs en grille.
         Les autres types existants (`view`, `graph`, `image`, `zone`) sont renvoyés en
@@ -9441,6 +9442,47 @@ components:
         value:
           type: [number, string]
           description: "Obligatoire pour below, above et equals. Le texte comporte de 1 à 100 caractères."
+    DesignShortcut:
+      type: object
+      additionalProperties: false
+      required: [kind, label, icon]
+      description: Utiliser designId pour design, page pour page, url pour external. Un libellé et une icône vides reprennent ceux de la destination.
+      properties:
+        kind: { type: string, enum: [design, page, external] }
+        label: { type: string, maxLength: 100 }
+        icon: { type: string, maxLength: 80 }
+        designId: { type: integer, minimum: 1 }
+        page: { type: string, maxLength: 512, description: Chemin interne Core UI. }
+        url: { type: string, maxLength: 2048, description: URL HTTP ou HTTPS sans identifiants. }
+    DesignActionGroup:
+      type: object
+      additionalProperties: false
+      required: [label, icon, confirm, steps]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100 }
+        icon: { type: string, maxLength: 80 }
+        confirm: { type: boolean, description: Demander une confirmation supplémentaire avant la première commande. }
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { $ref: '#/components/schemas/DesignActionStep' }
+    DesignActionStep:
+      type: object
+      additionalProperties: false
+      required: [cmdId]
+      properties:
+        cmdId: { type: integer, minimum: 1 }
+        options:
+          type: object
+          additionalProperties: false
+          description: Options typées selon le sous-type de la commande, comme pour son exécution individuelle.
+          properties:
+            slider: { type: number }
+            color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+            select: { type: [string, integer], maxLength: 512 }
+            title: { type: string, maxLength: 200 }
+            message: { type: string, maxLength: 1000 }
     DesignItemDisplay:
       type: object
       additionalProperties: false
@@ -9466,6 +9508,8 @@ components:
         sankey: { $ref: '#/components/schemas/DesignSankey' }
         indicators: { $ref: '#/components/schemas/DesignIndicators' }
         statusTable: { $ref: '#/components/schemas/DesignStatusTable' }
+        shortcut: { $ref: '#/components/schemas/DesignShortcut' }
+        actionGroup: { $ref: '#/components/schemas/DesignActionGroup' }
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
         supported: { type: boolean, description: Faux pour les anciens types que la nouvelle interface n'affiche pas. }
     DesignItemCreate:
@@ -9493,6 +9537,12 @@ components:
         statusTable:
           $ref: '#/components/schemas/DesignStatusTable'
           description: Requis pour `statusTable`.
+        shortcut:
+          $ref: '#/components/schemas/DesignShortcut'
+          description: Requis pour `shortcut`.
+        actionGroup:
+          $ref: '#/components/schemas/DesignActionGroup'
+          description: Requis pour `actionGroup`.
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
     DesignItemUpdate:
       type: object
@@ -9507,6 +9557,10 @@ components:
         sankey: { $ref: '#/components/schemas/DesignSankey' }
         indicators: { $ref: '#/components/schemas/DesignIndicators' }
         statusTable: { $ref: '#/components/schemas/DesignStatusTable' }
+        shortcut:
+          $ref: '#/components/schemas/DesignShortcut'
+          description: Modifie un raccourci ou convertit un ancien élément `plan` en `shortcut` en conservant son identifiant et sa position.
+        actionGroup: { $ref: '#/components/schemas/DesignActionGroup' }
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
     CronList:
       type: object
