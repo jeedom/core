@@ -9307,7 +9307,7 @@ components:
       description: Largeur de l'élément d'un design en grille, en nombre de colonnes.
     DesignItemType:
       type: string
-      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, indicators, section, break]
+      enum: [eqLogic, cmd, scenario, summary, plan, text, chart, sankey, indicators, statusTable, section, break]
       description: |
         `link_type` de la table `plan`. `summary` cible un objet, `plan` un autre design.
         `break` force le widget suivant à commencer une rangée. `section` affiche un titre pleine largeur.
@@ -9410,6 +9410,37 @@ components:
           description: Applique la couleur au-dessous ou au-dessus de la valeur, seuil inclus.
         value: { type: number }
         tone: { type: string, enum: [warning, danger, success] }
+    DesignStatusTable:
+      type: object
+      additionalProperties: false
+      required: [title, items]
+      properties:
+        title: { type: string, maxLength: 100 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: '#/components/schemas/DesignStatusTableRow' }
+    DesignStatusTableRow:
+      type: object
+      additionalProperties: false
+      required: [cmdId]
+      properties:
+        cmdId: { type: integer, minimum: 1, description: ID unique d’une commande d’information. }
+        label: { type: string, maxLength: 80, description: Libellé de la ligne. Le nom de la commande est utilisé si vide. }
+        watch: { $ref: '#/components/schemas/DesignStatusWatch' }
+    DesignStatusWatch:
+      type: object
+      additionalProperties: false
+      required: [operator]
+      properties:
+        operator:
+          type: string
+          enum: [active, inactive, below, above, equals]
+          description: "État logique pour une commande binaire, seuil inclus pour une commande numérique, égalité pour une commande texte."
+        value:
+          type: [number, string]
+          description: "Obligatoire pour below, above et equals. Le texte comporte de 1 à 100 caractères."
     DesignItemDisplay:
       type: object
       additionalProperties: false
@@ -9434,6 +9465,7 @@ components:
         chart: { $ref: '#/components/schemas/DesignChart' }
         sankey: { $ref: '#/components/schemas/DesignSankey' }
         indicators: { $ref: '#/components/schemas/DesignIndicators' }
+        statusTable: { $ref: '#/components/schemas/DesignStatusTable' }
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
         supported: { type: boolean, description: Faux pour les anciens types que la nouvelle interface n'affiche pas. }
     DesignItemCreate:
@@ -9458,6 +9490,9 @@ components:
         indicators:
           $ref: '#/components/schemas/DesignIndicators'
           description: Requis pour `indicators`.
+        statusTable:
+          $ref: '#/components/schemas/DesignStatusTable'
+          description: Requis pour `statusTable`.
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
     DesignItemUpdate:
       type: object
@@ -9471,6 +9506,7 @@ components:
         chart: { $ref: '#/components/schemas/DesignChart' }
         sankey: { $ref: '#/components/schemas/DesignSankey' }
         indicators: { $ref: '#/components/schemas/DesignIndicators' }
+        statusTable: { $ref: '#/components/schemas/DesignStatusTable' }
         display: { $ref: '#/components/schemas/DesignItemDisplay' }
     CronList:
       type: object

@@ -13,9 +13,10 @@ use Psr\Http\Message\ServerRequestInterface as Request;
  */
 final class DesignsController
 {
-    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'indicators', 'section', 'break'];
-    private const TYPES_WITHOUT_TARGET = ['text', 'chart', 'sankey', 'indicators', 'section', 'break'];
+    private const TYPES = ['eqLogic', 'cmd', 'scenario', 'summary', 'plan', 'text', 'chart', 'sankey', 'indicators', 'statusTable', 'section', 'break'];
+    private const TYPES_WITHOUT_TARGET = ['text', 'chart', 'sankey', 'indicators', 'statusTable', 'section', 'break'];
     private const GRID_ONLY_TYPES = ['section', 'break'];
+    private const WATCH_SUBTYPES = ['active' => 'binary', 'inactive' => 'binary', 'below' => 'numeric', 'above' => 'numeric', 'equals' => 'string'];
     private const SANKEY_PERIODS = ['live', '24h', '7d', '30d', '1y', 'today', 'month', 'year'];
     private const SANKEY_MODES = ['delta', 'sum', 'avg'];
     private const CHART_PERIODS = ['1h', '24h', '7d', '30d', '1y'];
@@ -159,7 +160,7 @@ final class DesignsController
     {
         $design = self::find($request, $args['id'], 'w');
         $body = Json::body($request, 1048576, preserveObjects: true);
-        self::checkFields($body, ['type', 'target_id', 'position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators'], '');
+        self::checkFields($body, ['type', 'target_id', 'position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators', 'statusTable'], '');
         $type = $body['type'] ?? null;
         if (!in_array($type, self::TYPES, true)) {
             throw ApiError::field(422, 'validation_error', 'type', 'Type d\'élément non pris en charge.');
@@ -182,7 +183,7 @@ final class DesignsController
             if (!array_key_exists('text', $body)) {
                 throw ApiError::field(422, 'validation_error', 'text', 'Ce champ est obligatoire.');
             }
-        } elseif (in_array($type, ['chart', 'sankey', 'indicators'], true)) {
+        } elseif (in_array($type, ['chart', 'sankey', 'indicators', 'statusTable'], true)) {
             if (!array_key_exists($type, $body)) {
                 throw ApiError::field(422, 'validation_error', $type, 'Ce champ est obligatoire.');
             }
@@ -203,7 +204,7 @@ final class DesignsController
         if ($type === 'break') {
             throw ApiError::field(422, 'validation_error', 'type', 'Un retour à la ligne ne possède pas de réglages.');
         }
-        $fields = $type === 'section' ? ['text'] : ['position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators'];
+        $fields = $type === 'section' ? ['text'] : ['position', 'columns', 'text', 'display', 'chart', 'sankey', 'indicators', 'statusTable'];
         self::checkFields($body, $fields, '');
         if ($body === []) {
             throw new ApiError(422, 'validation_error', 'Au moins un champ est attendu.');
@@ -388,6 +389,12 @@ final class DesignsController
             }
             $plan->setDisplay('indicators', self::indicators($body['indicators'], (array) $plan->getDisplay('indicators', [])));
         }
+        if (array_key_exists('statusTable', $body)) {
+            if ($plan->getLink_type() !== 'statusTable') {
+                throw ApiError::field(422, 'validation_error', 'statusTable', 'Seul un Tableau d’états a ces réglages.');
+            }
+            $plan->setDisplay('statusTable', self::statusTable($body['statusTable'], (array) $plan->getDisplay('statusTable', [])));
+        }
         if (array_key_exists('position', $body)) {
             $position = self::position($body['position'], 'position');
             $plan->setPosition('top', $position['top']);
@@ -412,6 +419,81 @@ final class DesignsController
         if (array_key_exists('display', $body)) {
             \display::replaceForPlan((int) $plan->getId(), (string) $plan->getLink_type(), (int) $plan->getLink_id(), $display);
         }
+    }
+
+    private static function statusTable(mixed $value, array $previous): array
+    {
+        if (!$value instanceof \stdClass) {
+            throw ApiError::field(422, 'validation_error', 'statusTable', 'Un objet JSON est attendu.');
+        }
+        $data = (array) $value;
+        self::checkFields($data, ['title', 'items'], 'statusTable.');
+        if (!is_string($data['title'] ?? null) || mb_strlen($data['title']) > 100) {
+            throw ApiError::field(422, 'validation_error', 'statusTable.title', 'Un titre de 100 caractères au plus est attendu.');
+        }
+        $items = $data['items'] ?? null;
+        if (!is_array($items) || $items === [] || count($items) > 50) {
+            throw ApiError::field(422, 'validation_error', 'statusTable.items', 'Choisissez entre 1 et 50 états.');
+        }
+        $known = array_column((array) ($previous['items'] ?? []), null, 'cmdId');
+        $seen = [];
+        foreach ($items as $index => $item) {
+            $field = 'statusTable.items.' . $index;
+            if (!$item instanceof \stdClass) {
+                throw ApiError::field(422, 'validation_error', $field, 'Un objet JSON est attendu.');
+            }
+            $entry = (array) $item;
+            self::checkFields($entry, ['cmdId', 'label', 'watch'], $field . '.');
+            $id = $entry['cmdId'] ?? null;
+            if (!is_int($id) || $id < 1 || isset($seen[$id])) {
+                throw ApiError::field(422, 'validation_error', $field . '.cmdId', 'Chaque état a sa propre commande d’information.');
+            }
+            $seen[$id] = true;
+            if (array_key_exists('label', $entry) && (!is_string($entry['label']) || mb_strlen($entry['label']) > 80)) {
+                throw ApiError::field(422, 'validation_error', $field . '.label', 'Un libellé de 80 caractères au plus est attendu.');
+            }
+            $cmd = \cmd::byId($id);
+            $info = is_object($cmd) && $cmd->getType() === 'info';
+            $old = (array) ($known[$id] ?? []);
+            if (!$info && $old === []) {
+                throw ApiError::field(422, 'validation_error', $field . '.cmdId', 'Une commande d’information est attendue.');
+            }
+            if (array_key_exists('watch', $entry)) {
+                $watch = self::statusWatch($entry['watch'], $field . '.watch');
+                $subType = $info ? $cmd->getSubType() : null;
+                if ($subType !== self::WATCH_SUBTYPES[$watch['operator']] && $watch != (array) ($old['watch'] ?? [])) {
+                    throw ApiError::field(422, 'validation_error', $field . '.watch', 'La règle de surveillance ne correspond pas au type de commande.');
+                }
+                $entry['watch'] = $watch;
+            }
+            $data['items'][$index] = $entry;
+        }
+        return $data;
+    }
+
+    private static function statusWatch(mixed $value, string $field): array
+    {
+        if (!$value instanceof \stdClass) {
+            throw ApiError::field(422, 'validation_error', $field, 'Un objet JSON est attendu.');
+        }
+        $watch = (array) $value;
+        $operator = $watch['operator'] ?? null;
+        if (!is_string($operator) || !isset(self::WATCH_SUBTYPES[$operator])) {
+            throw ApiError::field(422, 'validation_error', $field . '.operator', 'Comparaison de surveillance inconnue.');
+        }
+        $subType = self::WATCH_SUBTYPES[$operator];
+        self::checkFields($watch, $subType === 'binary' ? ['operator'] : ['operator', 'value'], $field . '.');
+        $comparison = $watch['value'] ?? null;
+        if ($subType === 'numeric' && ((!is_int($comparison) && !is_float($comparison)) || !is_finite($comparison))) {
+            throw ApiError::field(422, 'validation_error', $field . '.value', 'Un nombre fini est attendu.');
+        }
+        if ($subType === 'string') {
+            if (!is_string($comparison) || trim($comparison) === '' || mb_strlen(trim($comparison)) > 100) {
+                throw ApiError::field(422, 'validation_error', $field . '.value', 'Une valeur de 1 à 100 caractères est attendue.');
+            }
+            $watch['value'] = trim($comparison);
+        }
+        return $watch;
     }
 
     private static function indicators(mixed $value, array $previous): array
@@ -762,6 +844,9 @@ final class DesignsController
         }
         if ($type === 'indicators') {
             $item['indicators'] = $plan->getDisplay('indicators');
+        }
+        if ($type === 'statusTable') {
+            $item['statusTable'] = $plan->getDisplay('statusTable');
         }
         $row = $displays[(int) $plan->getId()] ?? null;
         if ($row !== null) {
