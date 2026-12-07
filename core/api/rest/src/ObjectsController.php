@@ -6,6 +6,7 @@ namespace Jeedom\Api\Rest;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Message\UploadedFileInterface;
+use Slim\Psr7\Stream;
 
 /**
  * Ressource /objects (spec/openapi.yaml). Chaque route appelle les méthodes existantes
@@ -15,6 +16,10 @@ use Psr\Http\Message\UploadedFileInterface;
  */
 final class ObjectsController
 {
+    /** Galerie d'images de fond livrée avec le core (core/img/object_background/<catégorie>/<fichier>). */
+    private const GALLERY = __DIR__ . '/../../../img/object_background';
+    private const MIME = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'svg' => 'image/svg+xml', 'webp' => 'image/webp'];
+    private const THUMB_WIDTH = 320;
 
     public function list(Request $request, Response $response): Response
     {
@@ -263,12 +268,55 @@ final class ObjectsController
         return $response->withStatus(204);
     }
 
+    public function image(Request $request, Response $response, array $args): Response
+    {
+        $object = self::findReadable($args['id'], $request->getAttribute('user'));
+        $link = $object->getImgLink();
+        $path = $link === '' ? false : realpath(__DIR__ . '/../../../../' . $link);
+        if ($path === false || !is_file($path)) {
+            throw new ApiError(404, 'object_image_not_found', 'Cet objet n\'a pas d\'image.');
+        }
+        return self::serveImage($request, $response, $path, (string) $object->getImage('sha512'), 'private, no-cache');
+    }
+
     public function uploadImage(Request $request, Response $response, array $args): Response
     {
         Auth::requireAdmin($request);
         $object = self::find($args['id']);
-        self::withUploadedImage($request, static fn (string $path, string $extension) => $object->saveImage($path, $extension));
+        if (str_starts_with(strtolower(trim($request->getHeaderLine('Content-Type'))), 'application/json')) {
+            $path = self::galleryPath(Json::textField(Json::body($request, 4096), 'background', 255));
+            $object->saveImage($path, '.' . strtolower(pathinfo($path, PATHINFO_EXTENSION)));
+        } else {
+            self::withUploadedImage($request, static fn (string $path, string $extension) => $object->saveImage($path, $extension));
+        }
         return Json::respond($response, self::toArray(\jeeObject::byId($object->getId())));
+    }
+
+    public function backgrounds(Request $request, Response $response): Response
+    {
+        $items = [];
+        foreach (self::galleryCategories() as $category) {
+            foreach (scandir(self::GALLERY . '/' . $category) ?: [] as $file) {
+                if (isset(self::MIME[strtolower(pathinfo($file, PATHINFO_EXTENSION))]) && is_file(self::GALLERY . '/' . $category . '/' . $file)) {
+                    $items[] = ['id' => $category . '/' . $file, 'category' => $category, 'name' => pathinfo($file, PATHINFO_FILENAME)];
+                }
+            }
+        }
+        return Json::respond($response->withHeader('Cache-Control', 'private, max-age=3600'), ['items' => $items, 'total' => count($items)]);
+    }
+
+    public function background(Request $request, Response $response, array $args): Response
+    {
+        $path = self::galleryPath($args['category'] . '/' . $args['file']);
+        $etag = sha1($path . ':' . filesize($path) . ':' . filemtime($path));
+        $query = $request->getQueryParams();
+        if (($query['size'] ?? '') === 'thumbnail') {
+            $path = self::thumbnail($path, $etag) ?? $path;
+            $etag .= '-thumbnail';
+        } elseif (isset($query['size'])) {
+            throw ApiError::field(422, 'validation_error', 'size', 'Valeur attendue : thumbnail.');
+        }
+        return self::serveImage($request, $response, $path, $etag, 'private, max-age=86400');
     }
 
     public function deleteImage(Request $request, Response $response, array $args): Response
@@ -308,6 +356,80 @@ final class ObjectsController
         } finally {
             @unlink($temporary);
         }
+    }
+
+    /** Sert un fichier image avec un ETag (304 si le client l'a déjà). */
+    private static function serveImage(Request $request, Response $response, string $path, string $etag, string $cacheControl): Response
+    {
+        $quoted = '"' . $etag . '"';
+        $response = $response
+            ->withHeader('ETag', $quoted)
+            ->withHeader('Cache-Control', $cacheControl)
+            ->withHeader('X-Content-Type-Options', 'nosniff');
+        if (in_array($quoted, array_map('trim', explode(',', $request->getHeaderLine('If-None-Match'))), true)) {
+            return $response->withStatus(304);
+        }
+        $file = @fopen($path, 'rb');
+        if ($file === false) {
+            throw new ApiError(404, 'object_image_not_found', 'Image introuvable.');
+        }
+        $type = self::MIME[strtolower(pathinfo($path, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
+        if ($type === 'image/svg+xml') {
+            // Un SVG envoyé par un administrateur ne doit pas exécuter de script s'il est ouvert directement.
+            $response = $response->withHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        }
+        return $response->withBody(new Stream($file))->withHeader('Content-Type', $type);
+    }
+
+    /** @return list<string> */
+    private static function galleryCategories(): array
+    {
+        $categories = array_values(array_filter(scandir(self::GALLERY) ?: [], static fn (string $name): bool => $name[0] !== '.' && is_dir(self::GALLERY . '/' . $name)));
+        sort($categories);
+        return $categories;
+    }
+
+    /** Chemin réel d'une image de la galerie ; refuse tout ce qui en sortirait. */
+    private static function galleryPath(string $id): string
+    {
+        $parts = explode('/', $id);
+        $valid = count($parts) === 2 && preg_match('/^[A-Za-z0-9_-]+$/', $parts[0]) && preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/', $parts[1])
+            && isset(self::MIME[strtolower(pathinfo($parts[1], PATHINFO_EXTENSION))]);
+        $root = realpath(self::GALLERY);
+        $path = $valid && $root !== false ? realpath($root . '/' . $id) : false;
+        if ($path === false || !is_file($path) || !str_starts_with($path, $root . DIRECTORY_SEPARATOR)) {
+            throw new ApiError(404, 'object_background_not_found', 'Image de la galerie inconnue.');
+        }
+        return $path;
+    }
+
+    /** Miniature JPEG mise en cache dans le dossier temporaire ; null si GD n'est pas disponible. */
+    private static function thumbnail(string $path, string $etag): ?string
+    {
+        $target = \jeedom::getTmpFolder('rest-images') . '/object-background-' . $etag . '.jpg';
+        if (is_file($target)) {
+            return $target;
+        }
+        if (!function_exists('imagecreatefromstring')) {
+            return null;
+        }
+        $source = @imagecreatefromstring((string) file_get_contents($path));
+        if ($source === false) {
+            return null;
+        }
+        $thumb = imagescale($source, min(self::THUMB_WIDTH, imagesx($source)));
+        imagedestroy($source);
+        if ($thumb === false) {
+            return null;
+        }
+        $temporary = $target . '.' . bin2hex(random_bytes(4));
+        $saved = imagejpeg($thumb, $temporary, 80);
+        imagedestroy($thumb);
+        if (!$saved || !rename($temporary, $target)) {
+            @unlink($temporary);
+            return null;
+        }
+        return $target;
     }
 
     /**

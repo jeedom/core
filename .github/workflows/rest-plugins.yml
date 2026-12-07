@@ -62,4 +62,8 @@ jobs:
           php tests/rest/updates.php
       - name: Exercise REST log excerpts
         run: php tests/rest/logs.php
+      - name: Exercise REST object images
+        run: |
+          php -l core/api/rest/src/ObjectsController.php
+          php tests/rest/object-images.php
 
