@@ -5506,15 +5506,49 @@ paths:
   /objects/{id}/image:
     parameters:
       - $ref: '#/components/parameters/ObjectId'
+    get:
+      tags: [Objets]
+      operationId: getObjectImage
+      summary: Lire l'image d'un objet
+      description: |
+        Fichier de l'image de fond de l'objet (fond de la pièce sur le dashboard).
+        Droit de lecture sur l'objet requis. L'en-tête `ETag` vaut le `sha512` de
+        `image` : avec `If-None-Match`, la réponse est 304 si l'image n'a pas changé.
+        Un SVG est servi avec une politique de sécurité qui bloque les scripts.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: L'image.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '304': { description: L'image n'a pas changé depuis l'`ETag` envoyé. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Objet inconnu (`object_not_found`) ou sans image (`object_image_not_found`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     put:
       tags: [Objets]
       operationId: uploadObjectImage
       summary: Remplacer l'image d'un objet
       description: |
-        Remplace l'ajax `uploadImage`, en mode envoi de fichier uniquement :
-        formats jpg, jpeg, png, gif, svg, webp, 5 Mo au plus. Le mode actuel où
-        l'ajax lit un chemin de fichier sur le serveur (`file`) n'est pas repris.
-        Réservé aux administrateurs.
+        Remplace l'ajax `uploadImage`, de deux façons :
+        - envoi de fichier (`multipart/form-data`) : formats jpg, jpeg, png, gif,
+          svg, webp, 5 Mo au plus ;
+        - image de la galerie du core (`application/json`) : `background` est
+          l'`id` d'une image de `GET /objects/backgrounds` (404
+          `object_background_not_found` sinon).
+        Le mode où l'ajax lit n'importe quel chemin de fichier sur le serveur
+        (`file`) n'est pas repris. Réservé aux administrateurs.
       requestBody:
         required: true
         content:
@@ -5524,6 +5558,13 @@ paths:
               required: [file]
               properties:
                 file: { type: string, format: binary }
+          application/json:
+            schema:
+              type: object
+              required: [background]
+              additionalProperties: false
+              properties:
+                background: { type: string, example: salon/salon_1.jpg, description: '`id` d''une image de la galerie.' }
       responses:
         '200':
           description: Objet avec sa nouvelle image.
@@ -5549,6 +5590,64 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /objects/backgrounds:
+    get:
+      tags: [Objets]
+      operationId: listObjectBackgrounds
+      summary: Lister la galerie d'images de fond
+      description: |
+        Images livrées avec le core (`core/img/object_background`), classées par
+        catégorie de pièce, à appliquer à un objet avec `PUT /objects/{id}/image`.
+      responses:
+        '200':
+          description: Images de la galerie, triées par catégorie.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ObjectBackground' }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /objects/backgrounds/{category}/{file}:
+    parameters:
+      - { name: category, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]+$' }, example: salon }
+      - { name: file, in: path, required: true, schema: { type: string }, example: salon_1.jpg }
+    get:
+      tags: [Objets]
+      operationId: getObjectBackground
+      summary: Lire une image de la galerie
+      description: |
+        Avec `size=thumbnail`, une miniature JPEG de 320 px de large (l'image
+        d'origine si le serveur ne peut pas la produire). Réponse avec `ETag`
+        et mise en cache privée d'un jour.
+      parameters:
+        - { name: size, in: query, required: false, schema: { type: string, enum: [thumbnail] } }
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: L'image.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '304': { description: L'image n'a pas changé depuis l'`ETag` envoyé. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Image inconnue (`object_background_not_found`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
 
   /objects/summary:
     get:
@@ -8008,6 +8107,12 @@ components:
       description: ETag fort du contenu du fichier.
       schema: { type: string, pattern: '^"[a-f0-9]{64}"$' }
   parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: '`ETag` d''une réponse précédente ; 304 si la ressource n''a pas changé.'
+      schema: { type: string }
     JeegoLogPaged:
       name: paged
       in: query
@@ -11148,10 +11253,18 @@ components:
     ObjectImage:
       type: object
       readOnly: true
-      description: Métadonnées de l'image ; le fichier se gère via `/objects/{id}/image`.
+      description: Métadonnées de l'image (`sha512` vide ou absent sans image) ; le fichier se lit et se gère via `/objects/{id}/image`.
       properties:
         type: { type: string, example: png }
         sha512: { type: string }
+
+    ObjectBackground:
+      type: object
+      required: [id, category, name]
+      properties:
+        id: { type: string, example: salon/salon_1.jpg, description: '`{category}/{file}`, à passer à `PUT /objects/{id}/image` ou à `GET /objects/backgrounds/{category}/{file}`.' }
+        category: { type: string, example: salon }
+        name: { type: string, example: salon_1 }
 
     EqLogicRef:
       type: object

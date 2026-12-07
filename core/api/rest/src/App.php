@@ -22,6 +22,8 @@ final class App
             $api->post('/objects', $objects->create(...));
             $api->put('/objects/order', $objects->reorder(...));
             $api->get('/objects/summary', $objects->globalSummary(...));
+            $api->get('/objects/backgrounds', $objects->backgrounds(...));
+            $api->get('/objects/backgrounds/{category}/{file}', $objects->background(...));
             $api->post('/objects/summary/{key}/virtual', $objects->createSummaryVirtual(...));
             $api->get('/objects/{id}', $objects->get(...));
             $api->patch('/objects/{id}', $objects->update(...));
@@ -32,6 +34,7 @@ final class App
             $api->get('/objects/{id}/summary/configuration', $objects->summaryConfiguration(...));
             $api->patch('/objects/{id}/summary/configuration', $objects->updateSummaryConfiguration(...));
             $api->get('/objects/{id}/summary/{key}/eqLogics', $objects->summaryEqLogics(...));
+            $api->get('/objects/{id}/image', $objects->image(...));
             $api->put('/objects/{id}/image', $objects->uploadImage(...));
             $api->delete('/objects/{id}/image', $objects->deleteImage(...));
 
