@@ -207,6 +207,42 @@ paths:
               schema: { $ref: '#/components/schemas/McpError' }
         '503': { description: Service MCP temporairement indisponible. }
 
+  /references/completions:
+    get:
+      tags: [Diagnostic]
+      operationId: listReferenceCompletions
+      summary: Proposer la suite d’une référence lisible en cours de saisie
+      description: |
+        Aide à compléter `#[objet][équipement][commande]#` dans les champs d’expression.
+        Sans paramètre : les objets, suivis de « Aucun » pour les éléments sans objet.
+        Avec `object` : les équipements puis les scénarios de cet objet. Avec `object` et
+        `eqLogic` : les commandes de cet équipement. Les noms sont comparés exactement, comme
+        à l’enregistrement d’une référence. Seuls les éléments lisibles par l’utilisateur sont
+        renvoyés ; un nom inconnu donne une liste vide. La référence d’un scénario suit le
+        format du Core, `#[groupe][objet][scénario]#`.
+      parameters:
+        - name: object
+          in: query
+          description: Nom de l’objet, tel qu’écrit entre les premiers crochets.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+        - name: eqLogic
+          in: query
+          description: Nom de l’équipement, tel qu’écrit entre les deuxièmes crochets. Demande `object`.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+      responses:
+        '200':
+          description: Propositions dans l’ordre d’affichage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ReferenceCompletion' } }
+                  total: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /diagnostic/references:
     get:
       tags: [Diagnostic]
@@ -8271,6 +8307,23 @@ components:
       schema: { type: string, pattern: '^[0-9a-f]{64}$' }
 
   schemas:
+    ReferenceCompletion:
+      type: object
+      required: [kind, id, name, reference]
+      properties:
+        kind: { type: string, enum: [object, eqLogic, scenario, cmd] }
+        id: { type: [integer, 'null'], description: Absent (null) pour l’objet « Aucun ». }
+        name: { type: string, description: Texte à placer entre crochets. }
+        reference:
+          type: [string, 'null']
+          description: Référence complète de l’élément ; null pour un objet.
+        eqType: { type: string, description: Plugin de l’équipement. }
+        group: { type: string, description: Groupe du scénario. }
+        isEnable: { type: boolean, description: Équipement activé ou scénario actif. }
+        type: { type: string, enum: [info, action] }
+        subType: { type: string }
+        unite: { type: string }
+
     DiagnosticTarget:
       type: object
       required: [type, id, equipmentId]
