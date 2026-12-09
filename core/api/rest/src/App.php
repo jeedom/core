@@ -80,6 +80,8 @@ final class App
             $api->get('/history/totals', $cmds->totals(...));
             $api->get('/cmds/{id}/usages', $cmds->usages(...));
 
+            $api->get('/references/completions', (new ReferencesController())->completions(...));
+
             $diagnostic = new DiagnosticController();
             $api->get('/diagnostic/references', $diagnostic->references(...));
             $api->get('/diagnostic/rules', $diagnostic->rules(...));

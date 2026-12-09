@@ -66,4 +66,7 @@ jobs:
         run: |
           php -l core/api/rest/src/ObjectsController.php
           php tests/rest/object-images.php
-
+      - name: Exercise REST reference completions
+        run: |
+          php -l core/api/rest/src/ReferencesController.php
+          php tests/rest/references.php
