@@ -257,7 +257,7 @@ class message {
 				ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
 				'UTF-8'
 			);
-			return strip_tags($display, '<i><a>');
+			return utils::sanitizeHtml($display, array('i', 'a'));
 		}
 		return $this->message;
 	}
@@ -269,7 +269,7 @@ class message {
 				ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
 				'UTF-8'
 			);
-			return strip_tags($display, '<i><a>');
+			return utils::sanitizeHtml($display, array('i', 'a'));
 		}
 		return $this->action;
 	}

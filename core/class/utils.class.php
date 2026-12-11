@@ -365,14 +365,18 @@ class utils {
 	 * A string without "<" is returned unchanged.
 	 *
 	 * @param mixed $_html HTML fragment
+	 * @param string[]|null $_allowedTags Restrict the kept tags to this list (it can only narrow the default list), other tags are removed but their content is kept
 	 * @return mixed Sanitized fragment (non string values are returned unchanged)
 	 */
-	public static function sanitizeHtml($_html) {
+	public static function sanitizeHtml($_html, $_allowedTags = null) {
 		if (!is_string($_html) || strpos($_html, '<') === false || !class_exists('DOMDocument')) {
 			return $_html;
 		}
 		$dropWithContent = array('script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'noscript', 'noembed', 'noframes', 'template', 'svg', 'math', 'link', 'meta', 'base', 'form', 'input', 'button', 'select', 'textarea', 'option', 'xmp', 'plaintext', 'title', 'head');
 		$allowedTags = array('a', 'abbr', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'cite', 'code', 'col', 'colgroup', 'dd', 'del', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'label', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul');
+		if (is_array($_allowedTags)) {
+			$allowedTags = array_values(array_intersect($allowedTags, array_map('strtolower', $_allowedTags)));
+		}
 		$allowedAttributes = array('align', 'alt', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'class', 'color', 'colspan', 'face', 'height', 'href', 'rel', 'rowspan', 'size', 'src', 'style', 'target', 'title', 'valign', 'width');
 
 		$previous = libxml_use_internal_errors(true);

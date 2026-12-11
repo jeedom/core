@@ -1826,7 +1826,7 @@ class cmd {
 			if ($widgetHelp == '') {
 				return '<em>' . __('Aucun paramètre optionnel disponible.', __FILE__) . '</em>';
 			} else {
-				$widgetHelp = strip_tags($widgetHelp, '<div>');
+				$widgetHelp = utils::sanitizeHtml($widgetHelp, array('div'));
 				if ($isCorewidget) {
 					return translate::exec($widgetHelp, 'core/template/' . $_version . '/' . $widget['widgetName'] . '.html');
 				} else {

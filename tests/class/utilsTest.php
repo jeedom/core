@@ -55,4 +55,25 @@ class utilsClassTest extends TestCase {
 	public function testSanitizeHtml($in, $out) {
 		$this->assertSame($out, utils::sanitizeHtml($in));
 	}
+
+	public function getSanitizeHtmlRestrictedCases() {
+		return array(
+			// messages: only <i> and <a> are kept, like the previous strip_tags($display, '<i><a>')
+			array('<i class="fas fa-bell"></i> <b>Attention</b><br/>ok', array('i', 'a'), '<i class="fas fa-bell"></i> Attentionok'),
+			array('<a href="/index.php?v=d&p=plugin">Voir</a>', array('i', 'a'), '<a href="/index.php?v=d&amp;p=plugin">Voir</a>'),
+			array('<a href="#" onmouseover="alert(1)">x</a>', array('i', 'a'), '<a href="#">x</a>'),
+			array('<a href="javascript:alert(1)">x</a>', array('i', 'a'), '<a>x</a>'),
+			// a forbidden tag can not be allowed through the parameter
+			array('<script>alert(1)</script>x', array('script'), 'x'),
+			// widget help: only <div>
+			array('<div>time : duration|date ({{Affiche durée ou date de la valeur}})</div>', array('div'), '<div>time : duration|date ({{Affiche durée ou date de la valeur}})</div>'),
+		);
+	}
+
+	/**
+	* @dataProvider getSanitizeHtmlRestrictedCases
+	*/
+	public function testSanitizeHtmlRestricted($in, $tags, $out) {
+		$this->assertSame($out, utils::sanitizeHtml($in, $tags));
+	}
 }

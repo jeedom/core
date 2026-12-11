@@ -1016,16 +1016,57 @@ jeedomUtils.initDisplayAsTable = function() {
   }
 }
 
+// Same rules as utils::sanitizeHtml() in core/class/utils.class.php: keep harmless formatting, drop anything able to run code
 jeedomUtils.sanitizeHTML = function(_html) {
-  const doc = new DOMParser().parseFromString(_html, 'text/html')
-  doc.querySelectorAll('script, style, iframe, object, embed, link, meta, form, base').forEach(el => el.remove())
-  doc.body.querySelectorAll('*').forEach(el => {
-    for (const attr of [...el.attributes]) {
-      if (attr.name.toLowerCase().startsWith('on')) {
-        el.removeAttribute(attr.name)
+  if (typeof _html !== 'string' || _html.indexOf('<') === -1) {
+    return _html
+  }
+  const dropWithContent = ['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'noscript', 'noembed', 'noframes', 'template', 'svg', 'math', 'link', 'meta', 'base', 'form', 'input', 'button', 'select', 'textarea', 'option', 'xmp', 'plaintext', 'title', 'head']
+  const allowedTags = ['a', 'abbr', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'cite', 'code', 'col', 'colgroup', 'dd', 'del', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'label', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul']
+  const allowedAttributes = ['align', 'alt', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'class', 'color', 'colspan', 'face', 'height', 'href', 'rel', 'rowspan', 'size', 'src', 'style', 'target', 'title', 'valign', 'width']
+  const clean = function(_node) {
+    for (const child of [..._node.childNodes]) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        continue
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) {
+        child.remove()
+        continue
+      }
+      const tag = child.nodeName.toLowerCase()
+      if (dropWithContent.includes(tag)) {
+        child.remove()
+        continue
+      }
+      clean(child)
+      if (!allowedTags.includes(tag)) {
+        child.replaceWith(...child.childNodes)
+        continue
+      }
+      for (const attr of [...child.attributes]) {
+        const name = attr.name.toLowerCase()
+        let keep = allowedAttributes.includes(name)
+        if (keep && (name == 'href' || name == 'src')) {
+          const url = attr.value.replace(/[\x00-\x20\x7f]+/g, '').toLowerCase()
+          const scheme = url.match(/^([a-z][a-z0-9+.\-]*):/)
+          if (scheme) {
+            keep = ['http', 'https', 'mailto', 'tel'].includes(scheme[1]) || (name == 'src' && /^data:image\/(png|gif|jpe?g|webp|bmp);/.test(url))
+          }
+        }
+        if (keep && name == 'style') {
+          keep = !/expression\(|javascript:|vbscript:|-moz-binding|behavior:|@import/.test(attr.value.replace(/[\x00-\x20\x7f\\]+/g, '').toLowerCase())
+        }
+        if (!keep) {
+          child.removeAttribute(attr.name)
+        }
+      }
+      if (tag == 'a' && (child.getAttribute('target') || '').toLowerCase() == '_blank') {
+        child.setAttribute('rel', 'noopener noreferrer')
       }
     }
-  })
+  }
+  const doc = new DOMParser().parseFromString(_html, 'text/html')
+  clean(doc.body)
   return doc.body.innerHTML
 }
 
