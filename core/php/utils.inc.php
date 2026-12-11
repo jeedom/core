@@ -1182,15 +1182,20 @@ function evaluate($_string) {
 }
 
 /**
+ * Escapes a text to be displayed in HTML
  *
- * @param string $_string
- * @return string
+ * @param string|int|float|bool|null $_string
+ * @return string|null
  */
 function secureXSS($_string) {
 	if ($_string === null) {
 		return null;
 	}
-	return str_replace('&amp;', '&', htmlspecialchars($_string, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+	if (is_int($_string) || is_float($_string) || is_bool($_string)) {
+		$_string = (string) $_string;
+	}
+	// ENT_SUBSTITUTE: invalid UTF-8 bytes are replaced by U+FFFD instead of returning an empty string
+	return str_replace('&amp;', '&', htmlspecialchars($_string, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8'));
 }
 
 function minify($_buffer) {
