@@ -174,6 +174,8 @@ if (!jeeFrontEnd.plan3d) {
           jeeFrontEnd.plan3d.renderer  = new THREE.WebGLRenderer({
             antialias: true
           })
+          // Render at the screen's real pixel density, otherwise the scene is blurry on HiDPI/mobile screens
+          jeeFrontEnd.plan3d.renderer.setPixelRatio(window.devicePixelRatio || 1)
           jeeFrontEnd.plan3d.renderer.setSize(jeeFrontEnd.plan3d.SCREEN_WIDTH, jeeFrontEnd.plan3d.SCREEN_HEIGHT)
           jeeFrontEnd.plan3d.container.appendChild(jeeFrontEnd.plan3d.renderer.domElement)
           if (data.configuration.mtlfile && data.configuration.mtlfile != '') {
@@ -554,8 +556,12 @@ jeedom3d.text.makeTextSprite = function(message, parameters) {
   const totalLine = texts.length
   const textWidth = jeedom3d.text.getMaxWidth(context, texts)
   const size = Math.max(300, textWidth + 2 * borderThickness)
-  canvas.width = size
-  canvas.height = size
+  // Draw at a higher resolution in a power-of-two canvas: WebGL would otherwise downscale
+  // the texture to 256 px, which makes the text blurry
+  const resolution = 1024
+  canvas.width = resolution
+  canvas.height = resolution
+  context.scale(resolution / size, resolution / size)
   context.font = "Bold " + fontsize + "px " + fontface
   context.fillStyle = "rgba(" + backgroundColor.r + "," + backgroundColor.g + "," + backgroundColor.b + "," + backgroundColor.a + ")"
   context.strokeStyle = "rgba(" + borderColor.r + "," + borderColor.g + "," + borderColor.b + "," + borderColor.a + ")"
