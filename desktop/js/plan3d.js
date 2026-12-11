@@ -46,14 +46,20 @@ if (!jeeFrontEnd.plan3d) {
       this.EDIT_MODE = 0
       jeeFrontEnd.plan3d.display3d(plan3dHeader_id)
     },
+    setMouseFromEvent: function(event) {
+      // Use the canvas' real position on screen: offsetLeft/offsetTop are relative to the
+      // offsetParent and ignore the page header, so clicks were shifted vertically.
+      const rect = event.target.getBoundingClientRect()
+      jeeFrontEnd.plan3d.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      jeeFrontEnd.plan3d.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+    },
     handleClick3d: function(event) {
       if (event.target.tagName != 'CANVAS') {
         return
       }
       document.getElementById('md_plan3dWidget').empty()
        if (jeeFrontEnd.plan3d.EDIT_MODE == 0) {
-        jeeFrontEnd.plan3d.mouse.x = ((event.clientX - document.getElementById('div_display3d').offsetLeft) / jeeFrontEnd.plan3d.SCREEN_WIDTH) * 2 - 1
-        jeeFrontEnd.plan3d.mouse.y = -((event.clientY - document.getElementById('div_display3d').offsetTop) / jeeFrontEnd.plan3d.SCREEN_HEIGHT) * 2 + 1
+        jeeFrontEnd.plan3d.setMouseFromEvent(event)
         jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
         const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
         if (intersects.length > 0) {
@@ -345,8 +351,7 @@ window.registerEvent('dblclick', function(event) {
   if (!jeeFrontEnd.plan3d.EDIT_MODE || event.target.tagName != 'CANVAS') {
     return
   }
-  jeeFrontEnd.plan3d.mouse.x = ((event.clientX - document.getElementById('div_display3d').offsetLeft) / jeeFrontEnd.plan3d.SCREEN_WIDTH) * 2 - 1
-  jeeFrontEnd.plan3d.mouse.y = -((event.clientY - document.getElementById('div_display3d').offsetTop) / jeeFrontEnd.plan3d.SCREEN_HEIGHT) * 2 + 1
+  jeeFrontEnd.plan3d.setMouseFromEvent(event)
   jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
   const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
   if (intersects.length > 0 && intersects[0].object.name != '') {
@@ -358,8 +363,9 @@ window.registerEvent('dblclick', function(event) {
   }
 }, false)
 
+// No 'touchend' listener: browsers fire a click after a tap (with coordinates), and
+// touchend also fires at the end of an orbit drag, which would open a widget.
 window.registerEvent('click', jeeFrontEnd.plan3d.handleClick3d, false)
-window.registerEvent('touchend', jeeFrontEnd.plan3d.handleClick3d, false)
 
 /***************************************JEEDOM 3D OBJECT***************************/
 
