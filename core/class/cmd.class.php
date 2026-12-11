@@ -2155,6 +2155,9 @@ class cmd {
 			if (method_exists($this, 'formatValueWidget')) {
 				$replace['#state#'] = $this->formatValueWidget($replace['#state#']);
 			}
+			if ($this->getSubType() == 'string') {
+				$replace['#state#'] = utils::sanitizeHtml($replace['#state#']);
+			}
 
 			$replace['#state#'] = str_replace(array("\'", "'", "\n"), array("'", "\'", '<br/>'), $replace['#state#']);
 			$replace['#collectDate#'] = $this->getCollectDate();
@@ -2320,6 +2323,9 @@ class cmd {
 		}
 		if (method_exists($this, 'formatValueWidget')) {
 			$display_value = $this->formatValueWidget($display_value);
+		}
+		if ($this->getSubType() == 'string') {
+			$display_value = utils::sanitizeHtml($display_value);
 		}
 		if ($repeat && $this->getConfiguration('repeatEventManagement', 'never') == 'never') {
 			$this->addHistoryValue($value, $this->getCollectDate());
