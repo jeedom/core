@@ -1813,16 +1813,13 @@ $productName = config::byKey('product_name');
 															continue;
 														}
 														echo '<optgroup label="' . $label . '">';
-														foreach ($lists[$type] as $item) {
-															if (!isset($item['name']) || !is_string($item['name'])) {
+														foreach ($lists[$type] as $name) {
+															if ($type === 'branchs' && in_array($name, array('V4-stable', update::DEFAULT_CORE_BRANCH), true)) {
 																continue;
 															}
-															if ($type === 'branchs' && in_array($item['name'], array('V4-stable', update::DEFAULT_CORE_BRANCH), true)) {
-																continue;
-															}
-															$value = ($type === 'tags' ? 'tag::' : '') . $item['name'];
+															$value = ($type === 'tags' ? 'tag::' : '') . $name;
 															$listed = $listed || $value === $currentBranch;
-															echo '<option value="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') . '</option>';
+															echo '<option value="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($name, ENT_QUOTES, 'UTF-8') . '</option>';
 														}
 														echo '</optgroup>';
 													}

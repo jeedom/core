@@ -526,20 +526,21 @@ class update {
 	 */
 	public static function getCoreBranchList(): array {
 		$key = 'core::branch::default::list';
-		$lists = (array) cache::byKey($key)->getValue(array());
-		$changed = false;
+		$cached = (array) cache::byKey($key)->getValue(array());
+		$lists = array();
 		foreach (array('branchs' => 'branches', 'tags' => 'tags') as $keyName => $path) {
-			if (isset($lists[$keyName][0]['name'])) {
-				continue;
+			$items = $cached[$keyName] ?? array();
+			if (!is_array($items) || !isset($items[0])) {
+				list($code, $items) = self::getCoreGithubData($path . '?per_page=100');
+				if ($code !== 200 || !is_string($items[0]['name'] ?? null)) {
+					continue;
+				}
 			}
-			unset($lists[$keyName]);
-			list($code, $items) = self::getCoreGithubData($path . '?per_page=100');
-			if ($code === 200 && is_string($items[0]['name'] ?? null)) {
-				$lists[$keyName] = $items;
-				$changed = true;
-			}
+			// GitHub responses and older caches contain full objects instead of names.
+			$names = is_array($items[0]) ? array_column($items, 'name') : $items;
+			$lists[$keyName] = array_filter($names, 'is_string');
 		}
-		if ($changed) {
+		if ($lists !== $cached) {
 			cache::set($key, $lists, 86400);
 		}
 		return $lists;
