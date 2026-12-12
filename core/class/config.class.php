@@ -102,6 +102,7 @@ class config {
 
 	/**
 	 * Saves a configuration value
+	 * A postConfig_ hook requiring two arguments receives the new value followed by the previous value.
 	 *
 	 * @param string $_key Configuration key
 	 * @param mixed $_value Configuration value
@@ -109,59 +110,52 @@ class config {
 	 * @return bool Success status
 	 */
 	public static function save($_key, $_value, $_plugin = 'core') {
-		if ($_plugin === 'core' && $_key === 'dns::mode') {
-			if (!in_array($_value, array('openvpn', 'frp'), true)) {
-				throw new Exception(__('Mode DNS inconnu', __FILE__));
-			}
-			// The administration form also submits the current mode, including the default.
-			if ($_value === self::byKey($_key, $_plugin, 'openvpn', true)) {
-				return true;
-			}
-		}
 		$class = ($_plugin == 'core') ? 'config' : $_plugin;
 		if (is_object($_value) || is_array($_value)) {
 			$_value = json_encode($_value, JSON_UNESCAPED_UNICODE);
 		}
-		if (isset(self::$cache[$_plugin . '::' . $_key])) {
-			unset(self::$cache[$_plugin . '::' . $_key]);
-		}
+		$postConfig = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
+		$hasPostConfig = method_exists($class, $postConfig);
+		$needsOldValue = $hasPostConfig && (new ReflectionMethod($class, $postConfig))->getNumberOfRequiredParameters() === 2;
+		$oldValue = $needsOldValue ? self::byKey($_key, $_plugin, null, true) : null;
+		unset(self::$cache[$_plugin . '::' . $_key]);
 		$defaultConfiguration = self::getDefaultConfiguration($_plugin);
-		if (isset($defaultConfiguration[$_plugin][$_key]) && $_value == $defaultConfiguration[$_plugin][$_key]) {
-			self::remove($_key, $_plugin);
-			$function = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
-			if (method_exists($class, $function)) {
-				$class::$function($_value);
-			}
-			return true;
-		}
-		if ($_plugin == 'core') {
+		$isDefault = isset($defaultConfiguration[$_plugin][$_key]) && $_value == $defaultConfiguration[$_plugin][$_key];
+		if (!$isDefault && $_plugin == 'core') {
 			$jeedomConfig = jeedom::getConfiguration($_key, true);
 			if ($jeedomConfig != '' && $jeedomConfig == $_value) {
 				self::remove($_key);
 				return true;
 			}
 		}
-		$function = 'preConfig_' . str_replace(array('::', ':', '-'), '_', $_key);
-		if (method_exists($class, $function)) {
-			$_value = $class::$function($_value);
+		$preConfig = 'preConfig_' . str_replace(array('::', ':', '-'), '_', $_key);
+		// Two-argument hooks also validate a return to the default before removing the stored value.
+		if ((!$isDefault || $needsOldValue) && method_exists($class, $preConfig)) {
+			$_value = $class::$preConfig($_value);
 		}
-		if (self::shouldBeEncrypted($_key, $_plugin)) {
-			$_value = utils::encrypt($_value);
+		$storedValue = $_value;
+		if ($isDefault) {
+			self::remove($_key, $_plugin);
+		} else {
+			if (self::shouldBeEncrypted($_key, $_plugin)) {
+				$storedValue = utils::encrypt($_value);
+			}
+			$values = array(
+				'plugin' => $_plugin,
+				'key' => $_key,
+				'value' => $storedValue,
+			);
+			$sql = 'REPLACE config
+			SET `key`=:key,
+			`value`=:value,
+			plugin=:plugin';
+			DB::Prepare($sql, $values, DB::FETCH_TYPE_ROW);
 		}
-		$values = array(
-			'plugin' => $_plugin,
-			'key' => $_key,
-			'value' => $_value,
-		);
-		$sql = 'REPLACE config
-		SET `key`=:key,
-		`value`=:value,
-		plugin=:plugin';
-		DB::Prepare($sql, $values, DB::FETCH_TYPE_ROW);
 
-		$function = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
-		if (method_exists($class, $function)) {
-			$class::$function($_value);
+		if ($needsOldValue) {
+			$class::$postConfig($_value, $oldValue);
+		} elseif ($hasPostConfig) {
+			$class::$postConfig($storedValue);
 		}
 		return true;
 	}
@@ -495,8 +489,15 @@ class config {
 		}
 	}
 
-	public static function postConfig_dns_mode($_value) {
-		if (config::byKey('market::allowDNS') == 1) {
+	public static function preConfig_dns_mode($_value) {
+		if (!in_array($_value, array('openvpn', 'frp'), true)) {
+			throw new Exception(__('Mode DNS inconnu', __FILE__));
+		}
+		return $_value;
+	}
+
+	public static function postConfig_dns_mode($_value, $_oldValue) {
+		if ($_value !== $_oldValue && config::byKey('market::allowDNS') == 1) {
 			network::dns_start();
 		}
 	}
