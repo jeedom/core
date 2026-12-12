@@ -633,8 +633,10 @@ class repo_market {
 	public static function byFilter($_filter) {
 		$query = array_intersect_key($_filter, array_flip(array('name', 'type', 'categorie', 'certification', 'compatibility', 'cost', 'logicalId', 'author', 'timeState')));
 		$query = array_filter($query, static function ($value) { return $value !== null && $value !== ''; });
-		$query['branch'] = $_filter['status'] ?? 'stable';
-		if ($query['branch'] === 'pro') {
+		$query['branch'] = array_key_exists('status', $_filter) ? $_filter['status'] : 'stable';
+		if ($query['branch'] === null) {
+			$query['branch'] = array('stable', 'beta');
+		} elseif ($query['branch'] === 'pro') {
 			$query['branch'] = 'stable';
 		}
 		$limit = !empty($query['timeState']) ? 20 : null;
