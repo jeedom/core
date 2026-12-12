@@ -109,6 +109,15 @@ class config {
 	 * @return bool Success status
 	 */
 	public static function save($_key, $_value, $_plugin = 'core') {
+		if ($_plugin === 'core' && $_key === 'dns::mode') {
+			if (!in_array($_value, array('openvpn', 'frp'), true)) {
+				throw new Exception(__('Mode DNS inconnu', __FILE__));
+			}
+			// The administration form also submits the current mode, including the default.
+			if ($_value === self::byKey($_key, $_plugin, 'openvpn', true)) {
+				return true;
+			}
+		}
 		$class = ($_plugin == 'core') ? 'config' : $_plugin;
 		if (is_object($_value) || is_array($_value)) {
 			$_value = json_encode($_value, JSON_UNESCAPED_UNICODE);
@@ -487,9 +496,6 @@ class config {
 	}
 
 	public static function postConfig_dns_mode($_value) {
-		if (!in_array($_value, array('openvpn', 'frp'), true)) {
-			throw new Exception(__('Mode DNS inconnu', __FILE__));
-		}
 		if (config::byKey('market::allowDNS') == 1) {
 			network::dns_start();
 		}
