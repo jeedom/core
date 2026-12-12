@@ -4517,6 +4517,79 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /session/web-transfer:
+    post:
+      tags: [Session]
+      operationId: createWebTransfer
+      summary: Émettre un code de transfert vers une session Web
+      description: |
+        Permet à une application d’ouvrir Core UI dans une vue Web intégrée sans nouvelle
+        saisie d’identifiants. Réservé à une session API ouverte par identifiants : les accès
+        Script, MCP, démon et support reçoivent 403 `transfer_forbidden`, car la session Web
+        créée porterait tous les droits du compte au-delà de leur périmètre.
+        Le code est à usage unique et valable 60 secondes. Seule son empreinte est conservée,
+        dans la ligne de la session API. Une nouvelle émission remplace le code non utilisé.
+        L’application charge ensuite `#/session-transfer?code=<code>&redirect=<route>` dans la vue Web :
+        le code reste dans le fragment de l’URL et n’est jamais envoyé au serveur par le chargement de la page.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Code émis. La réponse porte Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebTransferCode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: 'Accès autre qu’une session API ouverte par identifiants (`code: transfer_forbidden`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /session/web-transfer/exchange:
+    post:
+      tags: [Session]
+      operationId: exchangeWebTransfer
+      summary: Ouvrir une session Web avec un code de transfert
+      description: |
+        Appelé par Core UI depuis `#/session-transfer`. Exige X-Jeedom-Web-Login, refuse un en-tête
+        Authorization et une requête que le navigateur signale comme interorigine.
+        Dans une transaction, le Core consomme le code, vérifie que la session API d’origine existe
+        et n’a pas expiré, que le compte est valide, actif et autorisé depuis cette adresse
+        (restrictions réseau, bannissement d’IP), puis crée une session Web non persistante
+        rattachée à la session API. Ni mot de passe ni double authentification ne sont demandés :
+        la session API les a déjà vérifiés.
+        La session Web transférée est révoquée avec sa session API (révocation, expiration,
+        changement de mot de passe ou de double authentification, compte désactivé).
+        Si le navigateur porte déjà une session Web, elle est révoquée et remplacée.
+      security: []
+      parameters:
+        - name: X-Jeedom-Web-Login
+          in: header
+          required: true
+          description: Ne doit pas être autorisé par CORS.
+          schema: { type: string, enum: ['1'] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebTransferExchange' }
+      responses:
+        '200':
+          description: Session Web ouverte et deux cookies posés. La réponse porte Cache-Control no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '403':
+          description: |
+            `web_login_header_required` (en-tête absent), `origin_invalid` (requête interorigine)
+            ou `transfer_invalid` : code inconnu, expiré ou déjà utilisé, session API absente ou expirée,
+            compte refusé. La cause n’est pas précisée.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /plugins/{id}/daemon/session:
     parameters:
       - name: id
@@ -10837,6 +10910,29 @@ components:
         name: { type: string, description: Nom du client. }
         type: { type: string, enum: [web, api, daemon, script] }
         scope: { type: [string, 'null'], description: Périmètre délégué ou identifiant du plugin. }
+        parentId:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: |
+            Session API dont provient une session Web ouverte par transfert (vue intégrée d’une application).
+            Core UI l’affiche sous sa session API. Révoquer la session API révoque aussi celle-ci.
+
+    WebTransferCode:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: Code à usage unique affiché une seule fois.
+        expiresAt: { type: string, format: date-time, description: Fin de validité du code (60 secondes). }
+
+    WebTransferExchange:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, pattern: '^[a-f0-9]{64}$' }
 
     SessionInfoList:
       type: object
