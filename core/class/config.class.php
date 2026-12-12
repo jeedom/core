@@ -110,44 +110,57 @@ class config {
 	 */
 	public static function save($_key, $_value, $_plugin = 'core') {
 		$class = ($_plugin == 'core') ? 'config' : $_plugin;
-		$postConfig = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
-		$hasPostConfig = method_exists($class, $postConfig);
-		// Compare effective values, including defaults, preConfig transformations and decryption.
-		$oldValue = $hasPostConfig ? self::byKey($_key, $_plugin, null, true) : null;
 		if (is_object($_value) || is_array($_value)) {
 			$_value = json_encode($_value, JSON_UNESCAPED_UNICODE);
 		}
-		unset(self::$cache[$_plugin . '::' . $_key]);
+		if (isset(self::$cache[$_plugin . '::' . $_key])) {
+			unset(self::$cache[$_plugin . '::' . $_key]);
+		}
+		$postConfig = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
+		$hasPostConfig = method_exists($class, $postConfig);
+		$oldValue = $hasPostConfig ? self::byKey($_key, $_plugin) : null;
 		$defaultConfiguration = self::getDefaultConfiguration($_plugin);
-		$isDefault = isset($defaultConfiguration[$_plugin][$_key]) && $_value == $defaultConfiguration[$_plugin][$_key];
-		if (!$isDefault && $_plugin == 'core') {
-			$jeedomConfig = jeedom::getConfiguration($_key, true);
-			$isDefault = $jeedomConfig != '' && $jeedomConfig == $_value;
-		}
-		if ($isDefault) {
+		if (isset($defaultConfiguration[$_plugin][$_key]) && $_value == $defaultConfiguration[$_plugin][$_key]) {
 			self::remove($_key, $_plugin);
-		} else {
-			$preConfig = 'preConfig_' . str_replace(array('::', ':', '-'), '_', $_key);
-			if (method_exists($class, $preConfig)) {
-				$_value = $class::$preConfig($_value);
+			$defaultValue = $defaultConfiguration[$_plugin][$_key];
+			if ($hasPostConfig && $oldValue !== is_json($defaultValue, $defaultValue)) {
+				$class::$postConfig($_value);
 			}
-			if (self::shouldBeEncrypted($_key, $_plugin)) {
-				$_value = utils::encrypt($_value);
-			}
-			$values = array(
-				'plugin' => $_plugin,
-				'key' => $_key,
-				'value' => $_value,
-			);
-			$sql = 'REPLACE config
-			SET `key`=:key,
-			`value`=:value,
-			plugin=:plugin';
-			DB::Prepare($sql, $values, DB::FETCH_TYPE_ROW);
+			return true;
 		}
+		if ($_plugin == 'core') {
+			$jeedomConfig = jeedom::getConfiguration($_key, true);
+			if ($jeedomConfig != '' && $jeedomConfig == $_value) {
+				self::remove($_key);
+				return true;
+			}
+		}
+		$function = 'preConfig_' . str_replace(array('::', ':', '-'), '_', $_key);
+		if (method_exists($class, $function)) {
+			$_value = $class::$function($_value);
+		}
+		$encrypted = self::shouldBeEncrypted($_key, $_plugin);
+		if ($encrypted) {
+			$_value = utils::encrypt($_value);
+		}
+		$values = array(
+			'plugin' => $_plugin,
+			'key' => $_key,
+			'value' => $_value,
+		);
+		$sql = 'REPLACE config
+		SET `key`=:key,
+		`value`=:value,
+		plugin=:plugin';
+		DB::Prepare($sql, $values, DB::FETCH_TYPE_ROW);
 
-		if ($hasPostConfig && $oldValue !== self::byKey($_key, $_plugin, null, true)) {
-			$class::$postConfig($_value);
+		if ($hasPostConfig) {
+			unset(self::$cache[$_plugin . '::' . $_key]);
+			$newValue = (string) ($encrypted ? utils::decrypt($_value) : $_value);
+			$newValue = $newValue === '' ? ($defaultConfiguration[$_plugin][$_key] ?? '') : $newValue;
+			if ($oldValue !== is_json($newValue, $newValue)) {
+				$class::$postConfig($_value);
+			}
 		}
 		return true;
 	}
