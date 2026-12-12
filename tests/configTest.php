@@ -18,8 +18,50 @@
 
 use PHPUnit\Framework\TestCase;
 
+class configHookFixture {
+	public static $_encryptConfigKey = array('secret');
+	public static $calls = array();
+
+	public static function preConfig_sample($_value) {
+		return trim($_value);
+	}
+
+	public static function postConfig_sample($_value) {
+		self::$calls[] = $_value;
+	}
+
+	public static function postConfig_secret($_value) {
+		self::$calls[] = utils::decrypt($_value);
+	}
+}
 
 class configTest extends TestCase {
+	public function testPostConfigOnlyRunsWhenTheEffectiveValueChanges() {
+		$plugin = configHookFixture::class;
+		configHookFixture::$calls = array();
+		try {
+			config::save('sample', 'first', $plugin);
+			config::save('sample', ' first ', $plugin);
+			config::save('sample', 'second', $plugin);
+			$this->assertSame(array('first', 'second'), configHookFixture::$calls);
+
+			configHookFixture::$calls = array();
+			config::save('sample', array('level' => 1), $plugin);
+			config::save('sample', '{ "level": 1 }', $plugin);
+			config::save('sample', array('level' => 2), $plugin);
+			$this->assertSame(array('{"level":1}', '{"level":2}'), configHookFixture::$calls);
+
+			configHookFixture::$calls = array();
+			config::save('secret', 'one', $plugin);
+			config::save('secret', 'one', $plugin);
+			config::save('secret', 'two', $plugin);
+			$this->assertSame(array('one', 'two'), configHookFixture::$calls);
+		} finally {
+			config::remove('sample', $plugin);
+			config::remove('secret', $plugin);
+		}
+	}
+
 	public function testMarketSessionIsEncrypted() {
 		$this->assertTrue(config::shouldBeEncrypted('market::restSession'));
 	}
