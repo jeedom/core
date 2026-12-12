@@ -19,6 +19,30 @@ use PHPUnit\Framework\TestCase;
 
 class cmdTest extends TestCase
 {
+    public function testStringWidgetKeepsTextSeparateFromDisplayHtml()
+    {
+        $cmd = new class extends cmd {
+            public function execCmd($_options = null, $_sendNodeJsEvent = false, $_quote = false)
+            {
+                return "L'eau < 50 %\r\nC:\\test #valueDate#";
+            }
+
+            public function getCache($_key = '', $_default = '')
+            {
+                return $_default;
+            }
+
+            public function getWidgetTemplateCode($_version = 'dashboard', $_clean = true, $_widgetName = '')
+            {
+                return ['template' => '[#value_json#, #state_json#]', 'isCoreWidget' => false];
+            }
+        };
+        $cmd->setType('info')->setSubType('string');
+        $json = $cmd->toHtml();
+        self::assertFalse(strpos($json, '<'));
+        self::assertSame([$cmd->execCmd(), "L&apos;eau &lt; 50 %<br/>C:\\test #valueDate#"], json_decode($json, true));
+    }
+
     public function testFormatValueNumericRoundWithNonNumericCalculResult()
     {
         $cmd = new cmd();

@@ -1,5 +1,5 @@
 <span class="cmd cmd-widget" data-type="info" data-subtype="string" data-template="badge" data-version="#version#" data-eqLogic_id="#eqLogic_id#" data-cmd_id="#id#" data-cmd_uid="#uid#">
-	<span class='ui-bar ui-bar-a state label-info'>#state#</span>
+	<span class='ui-bar ui-bar-a state label-info'>#state_html#</span>
 	<script>
 		 jeedom.cmd.addUpdateFunction('#id#',function(_options) {
 			$('.cmd[data-cmd_id=#id#] .state').empty().append(_options.display_value)
