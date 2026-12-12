@@ -395,11 +395,7 @@ class utils {
 		}
 
 		$clean = function ($_node) use (&$clean, $dropWithContent, $allowedTags, $allowedAttributes) {
-			$children = array();
-			foreach ($_node->childNodes as $child) {
-				$children[] = $child;
-			}
-			foreach ($children as $child) {
+			foreach (iterator_to_array($_node->childNodes, false) as $child) {
 				if ($child->nodeType === XML_TEXT_NODE) {
 					continue;
 				}
@@ -422,12 +418,9 @@ class utils {
 					$_node->removeChild($child);
 					continue;
 				}
-				$attributes = array();
-				foreach ($child->attributes as $attribute) {
-					$attributes[] = $attribute->nodeName;
-				}
-				foreach ($attributes as $name) {
-					$value = $child->getAttribute($name);
+				foreach (iterator_to_array($child->attributes, false) as $attribute) {
+					$name = $attribute->nodeName;
+					$value = $attribute->nodeValue;
 					$lname = strtolower($name);
 					$keep = in_array($lname, $allowedAttributes);
 					if ($keep && ($lname == 'href' || $lname == 'src')) {
