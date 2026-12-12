@@ -76,9 +76,12 @@ class com_shell {
         check(preg_match("/--passphrase-file '([^']+)'/", $command, $passphrase) === 1
             && (fileperms($passphrase[1]) & 0777) === 0600
             && file_get_contents($passphrase[1]) === $password, 'GPG did not receive the password in a private file');
+        check(preg_match("/--output '([^']+)'/", $command, $match) === 1
+            && dirname($match[1]) === realpath(config::byKey('backup::path'))
+            && (fileperms($match[1]) & 0777) === 0600, 'GPG output must be private and on the backup volume');
+        check(dirname(dirname($passphrase[1])) === realpath(jeedom::getTmpFolder('market')), 'GPG secrets left the temporary home');
         if (self::$fail) throw new RuntimeException('GPG fixture failure');
         if (getenv('JEEDOM_TEST_FAKE_GPG')) {
-            preg_match("/--output '([^']+)'/", $command, $match);
             file_put_contents($match[1], 'encrypted-fixture');
         } else {
             exec($command . ' 2>&1', $lines, $code);
@@ -267,16 +270,30 @@ try {
     com_http::$replies = array(array(403, 'private error body'));
     failWith(403, function () use ($cloudRequest, $download) { $cloudRequest->invoke(null, 'GET', 'https://backup.example.test/webdav/alice/My%20box/file.gpg', null, 30, null, $download); });
     check(!file_exists($download), 'Failed download was retained as a backup');
-    resetState(); $file = $directory . '/backup with spaces.tar.gz'; file_put_contents($file, str_repeat('test-data', 4096));
-    repo_market::backup_send($file); check(!is_file($file . '.gpg'), 'Encrypted upload temporary file retained');
+    resetState();
+    $backups = $directory . '/local backups';
+    mkdir($backups, 0700);
+    config::save('backup::path', $backups);
+    $file = $backups . '/backup with spaces.tar.gz'; file_put_contents($file, str_repeat('test-data', 4096));
+    $restored = $backups . '/cloud-backup with spaces.tar.gz';
+    repo_market::backup_send($file);
+    check(!is_file($file . '.gpg') && !glob($backups . '/.cloud-*'), 'Encrypted upload temporary file retained');
     repo_market::backup_restore('backup with spaces.tar.gz.gpg');
-    if (!getenv('JEEDOM_TEST_FAKE_GPG')) check(file_get_contents($directory . '/cloud-backup with spaces.tar.gz') === file_get_contents($file), 'GPG backup round trip changed its contents');
-    check(count(glob($directory . '/gnupg-*')) === 0 && count(glob($directory . '/cloud-download-*')) === 0, 'Restore retained temporary material');
+    check(is_file($restored) && !glob($directory . '/gnupg-*') && !glob($backups . '/.cloud-*'), 'Restore failed or retained temporary material');
+    if (!getenv('JEEDOM_TEST_FAKE_GPG')) check(file_get_contents($restored) === file_get_contents($file), 'GPG backup round trip changed its contents');
     repo_market::backup_clean($file);
     $deletes = array_filter(com_http::$calls, function ($http) { return $http->options[CURLOPT_CUSTOMREQUEST] === 'DELETE'; });
     check(count($deletes) === 1 && strpos(end($deletes)->url, '/My%20box/old.gpg') !== false, 'Cleanup escaped the current folder or order');
-    com_shell::$fail = true; failWith(0, function () use ($file) { repo_market::backup_send($file); }); com_shell::$fail = false;
-    check(count(glob($directory . '/gnupg-*')) === 0, 'Failed encryption retained a shared GPG directory');
+    file_put_contents($restored, 'previous backup');
+    com_shell::$fail = true;
+    failWith(0, function () use ($file) { repo_market::backup_send($file); });
+    failWith(0, function () { repo_market::backup_restore('backup with spaces.tar.gz.gpg'); });
+    com_shell::$fail = false;
+    check(file_get_contents($restored) === 'previous backup', 'Failed restore replaced the existing backup');
+    check(!glob($directory . '/gnupg-*') && !glob($backups . '/.cloud-*'), 'Failed GPG operation retained temporary files');
+    com_http::$replies = array(array(207, dav()), array(503, ''));
+    failWith(503, function () use ($file) { repo_market::backup_send($file); });
+    check(is_file($file) && !glob($directory . '/gnupg-*') && !glob($backups . '/.cloud-*'), 'Upload failure damaged the local backup or retained temporary files');
     failWith(0, function () { repo_market::backup_restore('../unsafe.gpg'); });
     // Separate PHP workers share only on-disk configuration and the existing flock.
     resetState();

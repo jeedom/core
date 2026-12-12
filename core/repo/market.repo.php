@@ -1096,13 +1096,24 @@ class marketClient {
 		$home = self::backupGpgHome();
 		$encrypted = null;
 		try {
-			$encrypted = tempnam($home, 'upload-');
-			if ($encrypted === false) throw new Exception(__('Impossible de préparer la sauvegarde chiffrée.', __FILE__));
+			$encrypted = self::backupTempFile(calculPath(config::byKey('backup::path')));
 			self::backupGpg($home, $_path, $encrypted);
 			self::cloudRequest('PUT', self::backupUrl(basename($_path) . '.gpg'), null, 1800, $encrypted);
 		} finally {
+			if ($encrypted !== null && is_file($encrypted)) unlink($encrypted);
 			rrmdir($home);
 		}
+	}
+
+	// Keep large files on the backup volume. Only GPG's private home belongs in the Jeedom tmpfs.
+	private static function backupTempFile($directory) {
+		$path = tempnam($directory, '.cloud-');
+		// tempnam can silently fall back to the system temporary directory.
+		if ($path === false || dirname($path) !== realpath($directory)) {
+			if ($path !== false) unlink($path);
+			throw new Exception(__('Impossible de créer un fichier temporaire dans le dossier des sauvegardes.', __FILE__));
+		}
+		return $path;
 	}
 
 	private static function backupPassword() {
@@ -1114,6 +1125,12 @@ class marketClient {
 	}
 
 	private static function backupGpg($home, $input, $output, $decrypt = false) {
+		// The input is already compressed. GPG also checks for write failures during the operation.
+		$size = filesize($input);
+		$free = disk_free_space(dirname($output));
+		if ($size === false || $free === false || $free < $size) {
+			throw new Exception(__('Espace disque insuffisant ou indisponible pour la sauvegarde Cloud.', __FILE__));
+		}
 		$password = config::byKey('market::cloud::backup::password');
 		$passphrase = tempnam($home, 'passphrase-');
 		if ($passphrase === false) {
@@ -1166,18 +1183,20 @@ class marketClient {
 		if (substr($_backup, -4) !== '.gpg') throw new Exception(__('Sauvegarde Cloud invalide.', __FILE__));
 		$directory = calculPath(config::byKey('backup::path'));
 		if (!is_dir($directory) && !mkdir($directory, 0770, true)) throw new Exception(__('Impossible de créer le dossier de sauvegarde.', __FILE__));
-		$path = tempnam($directory, 'cloud-download-');
-		if ($path === false) throw new Exception(__('Impossible d’écrire la sauvegarde Cloud.', __FILE__));
+		$path = self::backupTempFile($directory);
+		$restored = null;
 		$home = null;
 		try {
 			self::cloudRequest('GET', self::backupUrl($_backup), null, 1800, null, $path);
 			$home = self::backupGpgHome();
-			self::backupGpg($home, $path, $home . '/restored', true);
-			if (!rename($home . '/restored', $directory . '/cloud-' . substr($_backup, 0, -4))) {
+			$restored = self::backupTempFile($directory);
+			self::backupGpg($home, $path, $restored, true);
+			if (!rename($restored, $directory . '/cloud-' . substr($_backup, 0, -4))) {
 				throw new Exception(__('Impossible de publier la sauvegarde déchiffrée.', __FILE__));
 			}
 		} finally {
 			if (is_file($path)) unlink($path);
+			if ($restored !== null && is_file($restored)) unlink($restored);
 			if ($home !== null) rrmdir($home);
 		}
 	}
