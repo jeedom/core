@@ -33,6 +33,11 @@ class utilsClassTest extends TestCase {
 			array('<a href="https://www.jeedom.com" target="_blank">lien</a>', '<a href="https://www.jeedom.com" target="_blank" rel="noopener noreferrer">lien</a>'),
 			array('<font color="red">x</font>', '<font color="red">x</font>'),
 			array('a < b', 'a &lt; b'),
+			array('Eau < 50 %', 'Eau &lt; 50 %'),
+			array('T<20°C', 'T&lt;20°C'),
+			array('1 < 2 et 3 > 2', '1 &lt; 2 et 3 &gt; 2'),
+			array('<b>Eau < 50 %</b> et T<20°C', '<b>Eau &lt; 50 %</b> et T&lt;20°C'),
+			array('Eau &lt; 50 % et T<20°C', 'Eau &lt; 50 % et T&lt;20°C'),
 			// dangerous content is removed
 			array('<script>alert(1)</script>texte', 'texte'),
 			array('<img src=x onerror=alert(1)>', '<img src="x">'),

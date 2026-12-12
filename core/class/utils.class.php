@@ -369,9 +369,14 @@ class utils {
 	 * @return mixed Sanitized fragment (non string values are returned unchanged)
 	 */
 	public static function sanitizeHtml($_html, $_allowedTags = null) {
-		if (!is_string($_html) || strpos($_html, '<') === false || !class_exists('DOMDocument')) {
+		if (!is_string($_html) || strpos($_html, '<') === false) {
 			return $_html;
 		}
+		if (strpos($_html, '>') === false || !class_exists('DOMDocument', false)) {
+			return htmlspecialchars($_html, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8', false);
+		}
+		// libxml 2.9.10 (Debian 11) can discard text after a literal "<", even inside formatting.
+		$_html = preg_replace('~<(?!/?[a-zA-Z]|[!?])~', '&lt;', $_html);
 		$dropWithContent = array('script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'noscript', 'noembed', 'noframes', 'template', 'svg', 'math', 'link', 'meta', 'base', 'form', 'input', 'button', 'select', 'textarea', 'option', 'xmp', 'plaintext', 'title', 'head');
 		$allowedTags = array('a', 'abbr', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'cite', 'code', 'col', 'colgroup', 'dd', 'del', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'label', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul');
 		if (is_array($_allowedTags)) {
@@ -386,7 +391,7 @@ class utils {
 		libxml_use_internal_errors($previous);
 		$body = ($loaded) ? $doc->getElementsByTagName('body')->item(0) : null;
 		if ($body === null) {
-			return htmlspecialchars($_html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			return htmlspecialchars($_html, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8', false);
 		}
 
 		$clean = function ($_node) use (&$clean, $dropWithContent, $allowedTags, $allowedAttributes) {
