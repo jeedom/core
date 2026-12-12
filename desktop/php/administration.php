@@ -1804,48 +1804,31 @@ $productName = config::byKey('product_name');
 													<option value="master">{{Stable}}</option>
 												</optgroup>
 												<?php
-												if (config::byKey('core::repo::provider') == 'default') {
-													$lists = cache::byKey('core::branch::default::list')->getValue(array());
-													if (!isset($lists['branchs']) || !is_array($lists['branchs'])) {
-														$request_http = new com_http('https://api.github.com/repos/jeedom/core/branches');
-														$request_http->setHeader(array('User-agent: jeedom'));
-														try {
-															$lists['branchs'] = json_decode($request_http->exec(10, 1), true);
-														} catch (\Exception $e) {
+												if (config::byKey('core::repo::provider') === 'default') {
+													$lists = update::getCoreBranchList();
+													$currentBranch = config::byKey('core::branch', 'core', update::DEFAULT_CORE_BRANCH);
+													$listed = $currentBranch === update::DEFAULT_CORE_BRANCH;
+													foreach (array('branchs' => '{{Branches (Pas de support)}}', 'tags' => '{{Tags (Pas de support)}}') as $type => $label) {
+														if (empty($lists[$type])) {
+															continue;
 														}
-														cache::set('core::branch::default::list', $lists, 86400);
-													}
-													if (!isset($lists['tags']) || !is_array($lists['tags'])) {
-														$request_http = new com_http('https://api.github.com/repos/jeedom/core/tags');
-														$request_http->setHeader(array('User-agent: jeedom'));
-														try {
-															$lists['tags'] = json_decode($request_http->exec(10, 1), true);
-														} catch (\Exception $e) {
-														}
-														cache::set('core::branch::default::list', $lists, 86400);
-													}
-													if (isset($lists['branchs']) && is_array($lists['branchs'])) {
-														echo '<optgroup label="{{Branches (Pas de support)}}">';
-														foreach ($lists['branchs'] as $branch) {
-															if (!is_array($branch) || !isset($branch['name'])) {
+														echo '<optgroup label="' . $label . '">';
+														foreach ($lists[$type] as $item) {
+															if (!isset($item['name']) || !is_string($item['name'])) {
 																continue;
 															}
-															if (in_array($branch['name'], array('V4-stable', 'master'))) {
+															if ($type === 'branchs' && in_array($item['name'], array('V4-stable', update::DEFAULT_CORE_BRANCH), true)) {
 																continue;
 															}
-															echo '<option value="' . $branch['name'] . '">' . $branch['name'] . '</option>';
+															$value = ($type === 'tags' ? 'tag::' : '') . $item['name'];
+															$listed = $listed || $value === $currentBranch;
+															echo '<option value="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') . '</option>';
 														}
 														echo '</optgroup>';
 													}
-													if (isset($lists['tags']) && is_array($lists['tags'])) {
-														echo '<optgroup label="{{Tags (Pas de support)}}">';
-														foreach ($lists['tags'] as $tag) {
-															if (!is_array($tag) || !isset($tag['name'])) {
-																continue;
-															}
-															echo '<option value="tag::' . $tag['name'] . '">' . $tag['name'] . '</option>';
-														}
-														echo '</optgroup>';
+													if (!$listed) {
+														$current = htmlspecialchars($currentBranch, ENT_QUOTES, 'UTF-8');
+														echo '<option value="' . $current . '">' . $current . '</option>';
 													}
 												}
 												?>

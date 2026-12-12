@@ -280,6 +280,21 @@ class jeedom {
 			'key' => 'jeedom::version'
 		);
 
+		// Core branch
+		if (config::byKey('core::repo::provider') === 'default') {
+			$branch = config::byKey('core::branch', 'core', update::DEFAULT_CORE_BRANCH);
+			$valid = update::isCoreBranchValid($branch);
+			if ($valid !== null) {
+				$return[] = array(
+					'name' => __('Branche du core', __FILE__),
+					'state' => $valid,
+					'result' => htmlspecialchars($branch, ENT_QUOTES, 'UTF-8') . ($valid ? '' : ' (' . __('introuvable', __FILE__) . ')'),
+					'comment' => $valid ? '' : update::getCoreBranchInvalidMessage(),
+					'key' => 'coreBranch'
+				);
+			}
+		}
+
 		// Sudo rights
 		$sudoState = self::isCapable('sudo', true);
 		$return[] = array(
