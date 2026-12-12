@@ -14,8 +14,8 @@ $distrib = system::getDistrib();
 $showUpdate = true;
 $showUpgrade = false;
 if ($distrib == 'debian') {
-	$version = trim(strtolower(file_get_contents('/etc/debian_version')));
-	if (version_compare($version, config::byKey('os::min'), '<')) {
+	$version = system::getOsVersion();
+	if (system::getDebianMajorVersion() < config::byKey('os::min')) {
 		$system = strtoupper($hardware) . ' - ' . ucfirst($distrib) . ' ' . $version;
 		$showUpdate = false;
 		$alertLevel = 'alert alert-warning';

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-installVer='24' 	#NodeJS major version to be installed
-minVer='24'	      #min NodeJS major version to be accepted
+# Keep Node.js 22 until the Debian 13 image for Luna is stable.
+installVer='22'
+minVer='22'
 
 # vérifier si toujours nécessaire, cette source traine encore sur certaines smart et si une source est invalide -> nodejs ne s'installera pas
 if ls /etc/apt/sources.list.d/deb-multimedia.list* &>/dev/null; then
@@ -84,22 +85,8 @@ then
 fi
 fi
 
-#bullseye doesn't support NodeJS 24
-lsb_release -c | grep bullseye
-if [ $? -eq 0 ]
-then
-  today=$(date +%Y%m%d)
-  if [[ "$today" > "20260831" ]];
-  then
-  echo "== ATTENTION Debian 11 Bullseye n'est officiellement plus supportée depuis le 31 aout 2026, merci de mettre à jour votre distribution !!!"
-  exit 1
-fi
-fi
-
-#version to install for armv6 (to check on https://unofficial-builds.nodejs.org), nodejs 24 not supported anymore, installing nodejs 22 on best effort
-if [[ $arch == "armv6l" ]]
-then
-    minVer='22'
+if [[ $(lsb_release -sc) == "bullseye" ]]; then
+  echo "Attention, le support LTS de Debian 11 est terminé. Node.js 22 reste compatible."
 fi
 
 #x86 32 bits not supported by nodesource anymore
@@ -169,8 +156,8 @@ else
 
   new=`nodejs -v`;
   echo -n "[Check Version NodeJS après install : ${new} : "
-  testVerAfter=$(php -r "echo version_compare('${new}','v${minVer}','>=');")
-  if [[ $testVerAfter != "1" ]]
+  testVer=$(php -r "echo version_compare('${new}','v${minVer}','>=');")
+  if [[ $testVer != "1" ]]
   then
     echo "[  KO  ] -> relancez les dépendances"
   else
@@ -257,4 +244,7 @@ fi
 # fi
 
 echo "Clean npm cache"
-sudo npm cache clean --force
+sudo npm cache clean --force || exit 1
+
+# Report a failed installation after cleaning up the APT configuration.
+[[ "$testVer" == "1" ]]

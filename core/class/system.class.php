@@ -790,6 +790,13 @@ class system {
 		return self::$_os_version;
 	}
 
+	public static function getDebianMajorVersion(): int {
+		$version = strtolower(trim((string) self::getOsVersion()));
+		// /etc/debian_version can also contain a codename such as bullseye/sid.
+		$codenames = ['bullseye' => 11, 'bookworm' => 12, 'trixie' => 13];
+		return $codenames[explode('/', $version, 2)[0]] ?? (int) $version;
+	}
+
 	public static function checkInstallationLog(string $_plugin = ''): string {
 		if (class_exists('log')) {
 			if ($_plugin != '') {
