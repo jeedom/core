@@ -348,11 +348,18 @@ try {
 	}
 	echo "[PROGRESS][90]\n";
 	try {
+		// Pre-update can run this script with the previous Core's update class.
+		$canRefreshMessage = method_exists('update', 'refreshUpdateMessage');
+		if (!$canRefreshMessage) {
+			message::removeAll('update', 'newUpdate');
+		}
 		echo "Check update\n";
 		update::checkAllUpdate();
-		update::refreshUpdateMessage();
+		if ($canRefreshMessage) {
+			update::refreshUpdateMessage();
+		}
 		echo "OK\n";
-	} catch (Exception $ex) {
+	} catch (Throwable $ex) {
 		echo "***ERROR*** " . $ex->getMessage() . "\n";
 	}
 	echo "[PROGRESS][95]\n";
