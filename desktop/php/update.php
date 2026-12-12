@@ -25,7 +25,7 @@ if ($distrib == 'debian') {
 			$messageAlert = '{{Afin de pouvoir accéder aux futures mises à jour du core, veuillez mettre à niveau l\'environnement Linux de votre box vers}}';
 			$messageAlert .= ' <strong>Debian ' . config::byKey('os::min') . '</strong>.<br><em>';
 			if (config::byKey('doc::base_url', 'core') != '') {
-				$messageAlert .= ' {{Il est conseillé de procéder à une nouvelle installation en Debian}} ' . config::byKey('os::min') . ' {{puis de restaurer votre dernière sauvegarde Jeedom plutôt que mettre directement à jour l\'OS en ligne de commande. Consulter}} <a href="' . config::byKey('doc::base_url', 'core') . '/fr_FR/installation/#Installation" target="_blank">{{la documentation d\'installation}}</a> {{pour plus d\'informations.}}' . '</em>';
+				$messageAlert .= ' {{Il est conseillé de procéder à une nouvelle installation en Debian}} ' . config::byKey('os::min') . ' {{puis de restaurer votre dernière sauvegarde Jeedom plutôt que mettre directement à jour l\'OS en ligne de commande. Consulter}} <a href="' . jeedom::getDocUrl('installation') . '" target="_blank">{{la documentation d\'installation}}</a> {{pour plus d\'informations.}}' . '</em>';
 			}
 		}
 		echo '<div class="col-xs-12 text-center ' . $alertLevel . '"><strong>' . $system . '</strong><br>' . $messageAlert . '</div>';
@@ -46,9 +46,9 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 		<span class="label label-info" id="span_lastUpdateCheck"></span>
 		<div class="input-group pull-right" style="display:inline-flex">
 			<span class="input-group-btn">
-				<a class="btn btn-info btn-sm roundedLeft" id="bt_checkAllUpdate"><i class="fas fa-sync"></i> {{Vérifier les mises à jour}}
+				<a class="btn btn-info btn-sm roundedLeft" id="bt_checkAllUpdate"><i class="fas fa-check"></i> {{Vérifier les mises à jour}}
 				</a><a class="btn btn-success btn-sm" id="bt_saveUpdate"><i class="fas fa-check-circle"></i> {{Sauvegarder}}
-				</a><?php if ($showUpdate == true) { ?><a href="#" class="btn btn-sm btn-warning roundedRight updateJeedom"><i class="fas fa-check"></i> {{Mettre à jour}}
+				</a><?php if ($showUpdate == true) { ?><a href="#" class="btn btn-sm btn-warning roundedRight updateJeedom"><i class="fas fa-sync-alt"></i> {{Mettre à jour}}
 					</a><?php } ?>
 			</span>
 		</div>
@@ -63,9 +63,6 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 
 		<ul class="nav nav-tabs" role="tablist">
 			<li role="presentation" class="active"><a data-target="#coreplugin" aria-controls="home" role="tab" data-toggle="tab"><i class="fas fa-archive"></i> {{Core et plugins}}</a></li>
-			<?php if (!in_array(jeedom::getHardwareName(), array('miniplus', 'smart', 'Atlas', 'Luna'))) { ?>
-				<li role="presentation"><a data-target="#os" aria-controls="profile" role="tab" data-toggle="tab" class="bt_refreshOsPackageUpdate" data-forceRefresh="0"><i class="fas fa-box"></i> {{OS/Package}}</a></li>
-			<?php } ?>
 			<li role="presentation"><a data-target="#log" aria-controls="profile" role="tab" data-toggle="tab"><i class="fas fa-info"></i> {{Informations}}</a></li>
 		</ul>
 
@@ -93,34 +90,6 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 					<pre id="pre_updateInfo"></pre>
 				</div>
 			</div>
-
-
-			<div role="tabpanel" class="tab-pane" id="os" style="overflow:auto;overflow-x: hidden">
-				<div class="alert alert-info">{{IMPORTANT : Ne sont affichés ici que les packages Linux n’étant pas à jour. Une liste vide signifiant que votre système Linux est à jour.}}</div>
-
-				<div class="input-group pull-right" style="display:inline-flex">
-					<span class="input-group-btn">
-						<a class="bt_refreshOsPackageUpdate btn btn-success roundedLeft" data-forceRefresh="1"><i class="fas fa-sync"></i> {{Mettre à jour la liste}}</a>
-						<a class="bt_OsPackageUpdate btn btn-warning disabled" data-type="apt"><i class="fas fa-sync"></i> {{Mettre à jour les packages OS}}</a>
-						<a class="bt_OsPackageUpdate btn btn-warning disabled" data-type="pip2"><i class="fas fa-sync"></i> {{Mettre à jour les packages Python2}}</a>
-						<a class="bt_OsPackageUpdate btn btn-warning roundedRight disabled" data-type="pip3"><i class="fas fa-sync"></i> {{Mettre à jour les packages Python3}}</a>
-					</span>
-				</div>
-
-				<table class="ui-table-reflow table table-condensed" id="table_osUpdate">
-					<thead>
-						<tr>
-							<th style="width:50px">{{Type}}</th>
-							<th>{{Nom}}</th>
-							<th>{{Version installée}}</th>
-							<th>{{Dernière version}}</th>
-						</tr>
-					</thead>
-					<tbody>
-					</tbody>
-				</table>
-
-			</div>
 		</div>
 
 		<div id="md_specifyUpdate-template" class="hidden">
@@ -128,7 +97,7 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 				<fieldset>
 					<div class="alert alert-warning">
 						{{En cas de mise à jour du core, veuillez prendre connaissance du}}
-						<a class="btn btn-xs" id="bt_warnChangelogCore" target="_blank"><i class="fas fa-book"></i>
+						<a class="btn btn-xs" id="bt_warnChangelogCore" target="_blank"><i class="fas fa-file-code"></i>
 							{{Changelog}}
 						</a>
 						{{au préalable}}.
@@ -136,7 +105,7 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 					<?php $branch = config::byKey('core::branch');
 					if (!in_array($branch, ['master', 'release'])) { ?>
 						<div class="alert alert-danger">
-							{{Attention, vous n'êtes pas sur la version stable du core, la mise à jour se fera donc sur la branche : }} <?= $branch ?>.
+							{{Attention vous n'êtes pas sur la version stable du core, la mise à jour se fera donc sur la branche : }} <?= $branch ?>.
 							{{Cette version ne bénéficie pas du support officiel.}}
 						</div>
 					<?php } ?>
@@ -145,7 +114,7 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 						<label><i class="fas fa-home"></i> Core</label>
 						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Pré-update}}
-								<sup><i class="fas fa-question-circle" data-title="{{Mettre d'abord le script d'update à jour.}}"></i></sup>
+								<sup><i class="fas fa-question-circle" data-title="{{Mettre d'abord le script d'update à jour}}"></i></sup>
 							</label>
 							<div class="col-xs-4">
 								<input type="checkbox" class="updateOption" data-l1key="preUpdate" /><i class="fas fa-retweet"></i>
@@ -153,7 +122,7 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 						</div>
 						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Sauvegarder avant}}
-								<sup><i class="fas fa-question-circle" data-title="{{Réalise une sauvegarde avant de lancer la mise à jour.}}"></i></sup>
+								<sup><i class="fas fa-question-circle" data-title="{{Réaliser une sauvegarde avant de démarrer la mise à jour}}"></i></sup>
 							</label>
 							<div class="col-xs-4">
 								<input type="checkbox" class="updateOption" data-l1key="backup::before" checked /><i class="fas fa-save"></i>
@@ -161,15 +130,15 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 						</div>
 						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Mettre à jour le Core}}
-								<sup><i class="fas fa-question-circle" data-title="{{Même sans mise à jour signalée, le Core sera mis à jour.}}"></i></sup>
+								<sup><i class="fas fa-question-circle" data-title="{{Même sans mise à jour signalée, le Core sera mis à jour}}"></i></sup>
 							</label>
 							<div class="col-xs-4">
-								<input type="checkbox" class="updateOption" data-l1key="core" checked /><i class="fas fa-pen-alt"></i>
+								<input type="checkbox" class="updateOption" data-l1key="core" checked /><i class="fas fa-sync-alt"></i>
 							</div>
 						</div>
 						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Mode forcé}}
-								<sup><i class="fas fa-question-circle" data-title="{{Continuer la mise à jour en cas d'erreur.}}"></i></sup>
+								<sup><i class="fas fa-question-circle" data-title="{{Continuer la mise à jour en cas d'erreur}}"></i></sup>
 							</label>
 							<div class="col-xs-4">
 								<input type="checkbox" class="updateOption" data-l1key="force" /><i class="fas fa-user-injured"></i>
@@ -178,10 +147,10 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 						<label><i class="fas fa-tasks"></i> Plugins</label>
 						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Mettre à jour les plugins}}
-								<sup><i class="fas fa-question-circle" data-title="{{Tous les plugins ayant une mise à jour disponible seront mis à jour après le Core.}}"></i></sup>
+								<sup><i class="fas fa-question-circle warning" data-title="{{Tous les plugins ayant une mise à jour disponible seront mis à jour après le Core}}"></i></sup>
 							</label>
 							<div class="col-xs-4">
-								<input type="checkbox" class="updateOption" data-l1key="plugins" checked /><i class="fas fa-pen-alt"></i>
+								<input type="checkbox" class="updateOption" data-l1key="plugins" /><i class="fas fa-layer-group"></i>
 							</div>
 						</div>
 						<hr class="hrPrimary">

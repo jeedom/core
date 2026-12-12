@@ -57,16 +57,12 @@ class plugin {
 
 	/*     * ***********************Méthodes statiques*************************** */
 
-	public static function byId($_id, $_full = false) {
+	public static function byId(string $_id, bool $_full = false): plugin {
 		global $JEEDOM_INTERNAL_CONFIG;
-		if (is_string($_id) && isset(self::$_cache[$_id . '::' . $_full])) {
-			return self::$_cache[$_id . '::' . $_full];
+		if (($cached = self::getFromCache($_id, $_full)) !== null) {
+			return $cached;
 		}
-		if (!file_exists($_id) || strpos($_id, '/') === false) {
-			$path = self::getPathById($_id);
-		} else {
-			$path = $_id;
-		}
+		$path = self::resolvePath($_id);
 		if (!file_exists($path)) {
 			self::forceDisablePlugin($_id);
 			throw new Exception('Plugin introuvable : ' . $_id);
@@ -174,12 +170,14 @@ class plugin {
 				}
 			}
 		}
-		self::$_cache[$plugin->id . '::' . $_full] = $plugin;
+		self::addToCache($plugin->id, $_full, $plugin);
 		return $plugin;
 	}
 
 	public static function forceDisablePlugin($_id) {
-		config::save('active', 0, $_id);
+		if (config::byKey('active', $_id, 0) == 1) {
+			config::save('active', 0, $_id);
+		}
 		$values = array(
 			'eqType_name' => $_id,
 		);
@@ -195,6 +193,23 @@ class plugin {
 
 	public static function getPathById($_id) {
 		return __DIR__ . '/../../plugins/' . $_id . '/plugin_info/info.json';
+	}
+
+	private static function resolvePath(string $_id): string {
+		if (!file_exists($_id) || strpos($_id, '/') === false) {
+			return self::getPathById($_id);
+		}
+		return $_id;
+	}
+
+	private static function getFromCache(string $_id, bool $_full): ?plugin {
+		$key = $_id . '::' . ($_full ? '1' : '0');
+		return self::$_cache[$key] ?? null;
+	}
+
+	private static function addToCache(string $_id, bool $_full, plugin $_plugin): void {
+		$key = $_id . '::' . ($_full ? '1' : '0');
+		self::$_cache[$key] = $_plugin;
 	}
 
 	public function getPathToConfigurationById() {
@@ -597,13 +612,15 @@ class plugin {
 		}
 	}
 
-	public static function isInstalled($_pluginId): bool {
-		try {
-			plugin::byId($_pluginId);
+	public static function isInstalled(string $_pluginId): bool {
+		if (self::getFromCache($_pluginId, false) !== null) {
 			return true;
-		} catch (Exception $e) {
+		}
+		$path = self::resolvePath($_pluginId);
+		if (!file_exists($path)) {
 			return false;
 		}
+		return is_array(json_decode(file_get_contents($path), true));
 	}
 
 	/*     * *********************Méthodes d'instance************************* */
@@ -755,7 +772,7 @@ class plugin {
 	 */
 	public function dependancy_install($_force = false, $_foreground  = false) {
 		$plugin_id = $this->getId();
-		if (!$_force && config::byKey('dontProtectTooFastLaunchDependancy') == 0 && abs(strtotime('now') - strtotime(config::byKey('lastDependancyInstallTime', $plugin_id))) <= 60) {
+		if (!$_force && config::byKey('dontProtectTooFastLaunchDependancy', 'core', 0) == 0 && abs(strtotime('now') - strtotime(config::byKey('lastDependancyInstallTime', $plugin_id))) <= 60) {
 			$cache = cache::byKey('dependancy' . $this->getId());
 			$cache->remove();
 			throw new Exception(__('Vous devez attendre au moins 60 secondes entre deux lancements d\'installation de dépendances', __FILE__));
@@ -897,7 +914,7 @@ class plugin {
 						if ($_auto) {
 							return;
 						}
-						if (config::byKey('dontProtectTooFastLaunchDeamony') == 0) {
+						if (config::byKey('dontProtectTooFastLaunchDeamony', 'core', 0) == 0) {
 							throw new Exception(__('Vous devez attendre au moins 45 secondes entre deux lancements du démon. Dernier lancement :', __FILE__) . ' ' . date("Y-m-d H:i:s", $info['datetime']));
 						}
 					}
@@ -958,8 +975,10 @@ class plugin {
 			if (is_array($eqLogics)) {
 				foreach ($eqLogics as $eqLogic) {
 					try {
-						$eqLogic->setConfiguration('previousIsEnable', $eqLogic->getIsEnable());
-						$eqLogic->setConfiguration('previousIsVisible', $eqLogic->getIsVisible());
+						if ($alreadyActive == 1) {
+							$eqLogic->setConfiguration('previousIsEnable', $eqLogic->getIsEnable());
+							$eqLogic->setConfiguration('previousIsVisible', $eqLogic->getIsVisible());
+						}
 						$eqLogic->setIsEnable(0);
 						$eqLogic->setIsVisible(0);
 						$eqLogic->save();

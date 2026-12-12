@@ -55,7 +55,7 @@ try {
 				if (strpos(config::byKey('jeedom_theme_main'), 'Dark') !== false) {
 					$theme = 'dark';
 				}
-				$infos['changelog_url'] = config::byKey('doc::base_url', 'core') . '/' . config::byKey('language', 'core', 'fr_FR') . '/core/' . substr($update->getRemoteVersion(), 0, 3) . '/changelog?theme=' . $theme;
+				$infos['changelog_url'] = jeedom::getDocUrl('core', 'changelog', $update->getRemoteVersion()) . '?theme=' . $theme;
 			}
 			$return[] = $infos;
 		}
@@ -65,6 +65,7 @@ try {
 	if (init('action') == 'checkAllUpdate') {
 		unautorizedInDemo();
 		update::checkAllUpdate();
+		update::refreshUpdateMessage();
 		ajax::success();
 	}
 
@@ -81,6 +82,7 @@ try {
 			}
 			$update->doUpdate();
 			if ($update->getType() != 'core') {
+				update::refreshUpdateMessage();
 				log::add('update', 'alert', __("Launch cron dependancy plugins", __FILE__));
 				try {
 					$cron = cron::byClassAndFunction('plugin', 'checkDeamon');
@@ -95,6 +97,9 @@ try {
 			if ($update->getType() != 'core') {
 				log::add('update', 'alert', $e->getMessage());
 				log::add('update', 'alert', __("[END UPDATE ERROR]", __FILE__));
+				if ($update->getSource() === 'market') {
+					throw $e;
+				}
 			}
 		}
 		ajax::success();
@@ -124,6 +129,7 @@ try {
 			throw new Exception(__('Aucune correspondance pour l\'ID :', __FILE__) . ' ' . init('id'));
 		}
 		$update->checkUpdate();
+		update::refreshUpdateMessage();
 		ajax::success();
 	}
 
@@ -154,6 +160,7 @@ try {
 			$update->doUpdate();
 		} catch (Exception $e) {
 			if ($new) {
+				$update->deleteObjet();
 				throw $e;
 			} else {
 				$update = $old_update;

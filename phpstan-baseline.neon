@@ -13,32 +13,14 @@ parameters:
 			path: core/ajax/scenario.ajax.php
 
 		-
-			message: '#^Variable \$configs might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: core/ajax/user.ajax.php
-
-		-
 			message: '#^Variable \$cmd might not be defined\.$#'
 			identifier: variable.undefined
 			count: 1
 			path: core/api/jeeApi.php
 
 		-
-			message: '#^Variable \$jsonrpc in isset\(\) always exists and is not nullable\.$#'
-			identifier: isset.variable
-			count: 1
-			path: core/api/jeeApi.php
-
-		-
 			message: '#^Variable \$object might not be defined\.$#'
 			identifier: variable.undefined
-			count: 1
-			path: core/api/jeeApi.php
-
-		-
-			message: '#^Variable \$request in isset\(\) always exists and is not nullable\.$#'
-			identifier: isset.variable
 			count: 1
 			path: core/api/jeeApi.php
 
@@ -53,18 +35,6 @@ parameters:
 			identifier: variable.undefined
 			count: 2
 			path: core/api/jeeApi.php
-
-		-
-			message: '#^Instantiated class InfluxDB\\Client not found\.$#'
-			identifier: class.notFound
-			count: 2
-			path: core/class/cmd.class.php
-
-		-
-			message: '#^Instantiated class InfluxDB\\Point not found\.$#'
-			identifier: class.notFound
-			count: 2
-			path: core/class/cmd.class.php
 
 		-
 			message: '#^Variable \$goupingType might not be defined\.$#'

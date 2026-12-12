@@ -1,6 +1,17 @@
 <Directory /var/www/html>
 Options -Indexes -ExecCGI -FollowSymLinks
 AllowOverride All
+# Apply before PHP parses the request and prevent per-directory overrides.
+<IfModule mod_php.c>
+php_admin_flag session.upload_progress.enabled Off
+php_admin_value max_input_nesting_level 32
+php_admin_value memory_limit -1
+</IfModule>
+<IfModule mod_php7.c>
+php_admin_flag session.upload_progress.enabled Off
+php_admin_value max_input_nesting_level 32
+php_admin_value memory_limit -1
+</IfModule>
 </Directory>
 
 <IfModule mod_headers.c>
@@ -10,5 +21,5 @@ Header set X-XSS-Protection "1; mode=block"
 Header unset X-Powered-By
 Header set Referrer-Policy: strict-origin-when-cross-origin
 Header set Permissions-Policy "accelerometer=(),battery=(),fullscreen=(self),geolocation=(),camera=(),ambient-light-sensor=(self),autoplay=(self)"
-Header set Content-Security-Policy-Report-Only "default-src 'self' file: data: blob: filesystem:;script-src-attr 'self' 'unsafe-inline' 'unsafe-eval' *;script-src 'self' 'unsafe-inline' 'unsafe-eval' *;script-src-elem 'self' 'unsafe-inline' 'unsafe-eval' *;img-src 'self' * data:;style-src 'self' 'unsafe-inline';style-src-attr 'self' 'unsafe-inline';worker-src blob:;frame-src 'self' * data:;"
+Header set Content-Security-Policy-Report-Only "default-src 'self' file: data: blob: filesystem:;script-src-attr 'self' 'unsafe-inline' 'unsafe-eval' *;script-src 'self' 'unsafe-inline' 'unsafe-eval' *;script-src-elem 'self' 'unsafe-inline' 'unsafe-eval' *;img-src 'self' * data: blob:;style-src 'self' 'unsafe-inline';style-src-attr 'self' 'unsafe-inline';worker-src blob:;frame-src 'self' * data:;"
 </IfModule>

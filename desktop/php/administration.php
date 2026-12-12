@@ -68,12 +68,12 @@ $productName = config::byKey('product_name');
 								<sup><i class="fas fa-question-circle" tooltip="{{Sélection de la langue d'affichage}}"></i></sup></label>
 							<div class="col-md-6 col-xs-8">
 								<select class="form-control configKey" data-l1key="language" data-reload="1">
-									<option value="fr_FR">{{Français}}</option>
-									<option value="en_US">{{Anglais}}</option>
-									<option value="de_DE">{{Allemand}}</option>
-									<option value="es_ES">{{Espagnol}}</option>
-									<option value="it_IT">{{Italien (pas de support)}}</option>
-									<option value="pt_PT">{{Portugais (pas de support)}}</option>
+									<option value="fr_FR">Français</option>
+									<option value="en_US">English</option>
+									<option value="de_DE">Deutsch</option>
+									<option value="es_ES">Español</option>
+									<option value="it_IT">Italiano ({{pas de support}})</option>
+									<option value="pt_PT">Português ({{pas de support}})</option>
 								</select>
 							</div>
 						</div>
@@ -758,14 +758,26 @@ $productName = config::byKey('product_name');
 							$div .= '<label class="checkbox-inline"><input type="checkbox" class="configKey" data-l1key="' . $key . '::allowDNS">{{Activer DNS}} ' . $productName . '</label>';
 							$div .= '<div class="input-group">';
 							$div .= '<span class="input-group-addon roundedLeft">{{Mode}}</span>';
-							$div .= '<select class="configKey form-control roundedRight" data-l1key="dns::mode">';
-							$div .= '<option value="openvpn">{{Openvpn (standard)}}</option>';
+							$div .= '<select class="configKey form-control roundedRight" data-l1key="dns::mode" data-reload="1">';
+							$div .= '<option value="openvpn">{{OpenVPN (standard)}}</option>';
+							$frpError = frp::availability();
+							if ($frpError == '' && count(frp::servers()) == 0) {
+								$frpError = __('Aucun relais FRP fourni par le Market', __FILE__);
+							}
+							$div .= '<option value="frp"' . ($frpError != '' ? ' disabled' : '') . '>{{FRP (beta)}}</option>';
 							$div .= '</select>';
 							$div .= '</div>';
-							if ($configs['market::allowDNS'] == 1 && network::dns_run()) {
+							if ($frpError != '') {
+								$div .= '<div class="alert alert-warning">' . htmlspecialchars($frpError, ENT_QUOTES, 'UTF-8') . '</div>';
+							}
+							$frpStatus = config::byKey('dns::mode') == 'frp' ? frp::status() : array();
+							$dnsRunning = count($frpStatus) > 0 ? !empty($frpStatus['running']) : network::dns_run();
+							if ($configs['market::allowDNS'] == 1 && $dnsRunning) {
 								$div .= '<span class="label label-success">{{Démarré :}} <a href="' . network::getNetworkAccess('external') . '" target="_blank" style="text-decoration: underline;">' . network::getNetworkAccess('external') . '</a></span> ';
 							} else {
-								$div .= '<span class="label label-warning">{{Arrêté}}</span> ';
+								$dnsStates = array('installing' => __('Installation', __FILE__), 'connecting' => __('Connexion en cours', __FILE__), 'reconnecting' => __('Reconnexion en cours', __FILE__), 'blocked' => __('Bloqué : vérifier le journal FRP', __FILE__), 'error' => __('Erreur FRP', __FILE__));
+								$dnsState = $configs['market::allowDNS'] == 1 ? ($dnsStates[$frpStatus['state'] ?? ''] ?? __('Arrêté', __FILE__)) : __('Arrêté', __FILE__);
+								$div .= '<span class="label label-warning">' . htmlspecialchars($dnsState, ENT_QUOTES, 'UTF-8') . '</span> ';
 							}
 							$div .= '<span>';
 							$div .= '<a class="btn btn-sm btn-success" id="bt_restartDns"><i class=\'fas fa-play\'></i> {{(Re)démarrer}}</a> ';
@@ -968,7 +980,7 @@ $productName = config::byKey('product_name');
 									</div>
 								</div>
 								<?php
-								$other_log = array('scenario', 'plugin', 'market', 'api', 'connection', 'interact', 'tts', 'report', 'event');
+								$other_log = array('api', 'audit', 'connection', 'event', 'interact', 'market', 'plugin', 'report', 'scenario', 'tts');
 								$div = '<div id="logsForms"';
 								foreach ($other_log as $name) {
 									$div .= '<form class="form-horizontal">';
@@ -1230,44 +1242,6 @@ $productName = config::byKey('product_name');
 					</fieldset>
 				</form>
 
-				<legend>{{InfluxDB}}</legend>
-				<form class="form-horizontal">
-					<fieldset>
-						<div class="form-group">
-							<label class="col-lg-4 col-md-4 col-sm-6 col-xs-6 control-label">{{URL du serveur InfluxDB}}</label>
-							<div class="col-lg-3 col-md-3 col-sm-5 col-xs-6">
-								<input type="text" class="configKey form-control" data-l1key="cmdInfluxURL">
-							</div>
-							<label class="col-lg-2 col-md-3 col-sm-6 col-xs-6 control-label">{{Port du serveur InfluxDB}}</label>
-							<div class="col-lg-1 col-md-2 col-sm-5 col-xs-6">
-								<input type="text" class="configKey form-control" data-l1key="cmdInfluxPort">
-							</div>
-						</div>
-						<div class="form-group">
-							<label class="col-lg-4 col-md-4 col-sm-6 col-xs-6 control-label">{{Nom de la base}}</label>
-							<div class="col-lg-3 col-md-3 col-sm-5 col-xs-6">
-								<input type="text" class="configKey form-control" data-l1key="cmdInfluxTable">
-							</div>
-						</div>
-						<div class="form-group">
-							<label class="col-lg-4 col-md-4 col-sm-6 col-xs-6 control-label">{{Utilisateur de la base}}</label>
-							<div class="col-lg-3 col-md-3 col-sm-5 col-xs-6">
-								<input type="text" class="configKey form-control" data-l1key="cmdInfluxUser">
-							</div>
-							<label class="col-lg-2 col-md-3 col-sm-6 col-xs-6 control-label">{{Mot de passe de la base}}</label>
-							<div class="col-lg-2 col-md-2 col-sm-5 col-xs-6">
-								<input type="text" class="configKey form-control inputPassword" data-l1key="cmdInfluxPass">
-							</div>
-						</div>
-						<div class="form-group">
-							<label class="col-lg-4 col-md-4 col-sm-6 col-xs-6 control-label">{{Actions}}</label>
-							<div class="col-xs-6">
-								<a class="btn btn-default btn-sm" id="bt_influxDelete"><i class="fas fa-trash"></i> {{Supprimer}}</a>
-								<a class="btn btn-default btn-sm" id="bt_influxHistory"><i class="fas fas fa-history"></i> {{Envoyer Historique}}</a>
-							</div>
-						</div>
-					</fieldset>
-				</form>
 
 
 				<legend>{{Spécial}}</legend>
@@ -1554,7 +1528,16 @@ $productName = config::byKey('product_name');
 								<sub>h</sub>
 							</label>
 							<div class="col-md-3 col-sm-4 col-xs-12">
-								<input type="text" class="configKey form-control" data-l1key="session_lifetime">
+								<input type="number" class="configKey form-control ispin" data-l1key="session_lifetime" min="1" max="8760">
+							</div>
+						</div>
+						<div class="form-group">
+							<label class="col-md-3 col-sm-4 col-xs-12 control-label">{{Durée de vie des périphériques enregistrés}}
+								<sup><i class="fas fa-question-circle" tooltip="{{Durée d'inactivité avant expiration du périphérique enregistré, entre 3 et 90 jours.}}"></i></sup>
+								<sub>j</sub>
+							</label>
+							<div class="col-md-3 col-sm-4 col-xs-12">
+								<input type="number" class="configKey form-control ispin" data-l1key="security::registerDeviceLifetime" min="3" max="90">
 							</div>
 						</div>
 						<div class="form-group">
@@ -1562,17 +1545,17 @@ $productName = config::byKey('product_name');
 								<sup><i class="fas fa-question-circle" tooltip="{{Passé ce nombre, l'IP sera bannie.}}"></i></sup>
 							</label>
 							<div class="col-md-3 col-sm-4 col-xs-12">
-								<input type="text" class="configKey form-control" data-l1key="security::maxFailedLogin">
+								<input type="number" class="configKey form-control ispin" data-l1key="security::maxFailedLogin" min="0">
 							</div>
 						</div>
 						<div class="form-group">
 							<label class="col-md-3 col-sm-4 col-xs-12 control-label">{{Temps maximum entre les échecs}}
-								<sup><i class="fas fa-question-circle" tooltip="{{Temps en secondes}}"></i></sup>
+								<sup><i class="fas fa-question-circle" tooltip="{{Temps en secondes.<br> 0 : temps infini}}"></i></sup>
 								<sub>s</sub>
 							</label>
 
 							<div class="col-md-3 col-sm-4 col-xs-12">
-								<input type="text" class="configKey form-control" data-l1key="security::timeLoginFailed">
+								<input type="number" class="configKey form-control ispin" data-l1key="security::timeLoginFailed" min="0">
 							</div>
 						</div>
 						<div class="form-group">
@@ -1581,7 +1564,7 @@ $productName = config::byKey('product_name');
 								<sub>s</sub>
 							</label>
 							<div class="col-md-3 col-sm-4 col-xs-12">
-								<input type="text" class="configKey form-control" data-l1key="security::bantime">
+								<input type="number" class="configKey form-control ispin" data-l1key="security::bantime" min="-1">
 							</div>
 						</div>
 						<div class="form-group">
@@ -1821,30 +1804,31 @@ $productName = config::byKey('product_name');
 													<option value="master">{{Stable}}</option>
 												</optgroup>
 												<?php
-												if (config::byKey('core::repo::provider') == 'default') {
+												if (config::byKey('core::repo::provider') === 'default') {
 													$lists = update::getCoreBranchList();
-													if (isset($lists['branchs']) && is_array($lists['branchs'])) {
-														echo '<optgroup label="{{Branches (Pas de support)}}">';
-														foreach ($lists['branchs'] as $branch) {
-															if (!is_array($branch) || !isset($branch['name'])) {
+													$currentBranch = config::byKey('core::branch', 'core', update::DEFAULT_CORE_BRANCH);
+													$listed = $currentBranch === update::DEFAULT_CORE_BRANCH;
+													foreach (array('branchs' => '{{Branches (Pas de support)}}', 'tags' => '{{Tags (Pas de support)}}') as $type => $label) {
+														if (empty($lists[$type])) {
+															continue;
+														}
+														echo '<optgroup label="' . $label . '">';
+														foreach ($lists[$type] as $item) {
+															if (!isset($item['name']) || !is_string($item['name'])) {
 																continue;
 															}
-															if (in_array($branch['name'], array('V4-stable', 'master'))) {
+															if ($type === 'branchs' && in_array($item['name'], array('V4-stable', update::DEFAULT_CORE_BRANCH), true)) {
 																continue;
 															}
-															echo '<option value="' . $branch['name'] . '">' . $branch['name'] . '</option>';
+															$value = ($type === 'tags' ? 'tag::' : '') . $item['name'];
+															$listed = $listed || $value === $currentBranch;
+															echo '<option value="' . htmlspecialchars($value, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($item['name'], ENT_QUOTES, 'UTF-8') . '</option>';
 														}
 														echo '</optgroup>';
 													}
-													if (isset($lists['tags']) && is_array($lists['tags'])) {
-														echo '<optgroup label="{{Tags (Pas de support)}}">';
-														foreach ($lists['tags'] as $tag) {
-															if (!is_array($tag) || !isset($tag['name'])) {
-																continue;
-															}
-															echo '<option value="tag::' . $tag['name'] . '">' . $tag['name'] . '</option>';
-														}
-														echo '</optgroup>';
+													if (!$listed) {
+														$current = htmlspecialchars($currentBranch, ENT_QUOTES, 'UTF-8');
+														echo '<option value="' . $current . '">' . $current . '</option>';
 													}
 												}
 												?>
@@ -1913,9 +1897,22 @@ $productName = config::byKey('product_name');
 											$div .= '<label class="col-lg-3 col-md-4 col-xs-6 control-label">';
 											$div .= $parameter['name'];
 											$div .= '</label>';
-											$div .= '<div class="col-lg-3 col-md-4 col-xs-5">';
+											$div .= '<div class="' . ($parameter['type'] === 'market_connection' ? 'col-lg-6 col-md-8 col-xs-12' : 'col-lg-3 col-md-4 col-xs-5') . '">';
 											$default = (isset($parameter['default'])) ? $parameter['default'] : '';
 											switch ($parameter['type']) {
+												case 'market_connection':
+													$marketConnection = repo_market::connectionStatus();
+													$connected = $marketConnection['connected'];
+													$div .= '<div id="div_marketConnection" data-connected="' . ($connected ? '1' : '0') . '">';
+													$div .= '<div class="marketConnectionStatus" role="status" aria-live="polite">';
+													$div .= '<span data-market-state class="label ' . ($connected ? 'label-success' : 'label-default') . '">' . ($connected ? '{{Connecté}}' : '{{Déconnecté}}') . '</span>';
+													$div .= '<span data-market-login>' . htmlspecialchars($marketConnection['login'], ENT_QUOTES, 'UTF-8') . '</span></div>';
+													$div .= '<div class="marketConnectionControls">';
+													$div .= '<button type="button" class="btn btn-success' . ($connected ? ' hidden' : '') . '" data-market-action="connect"><i class="fas fa-link"></i> {{Se connecter au Market}}</button>';
+													$div .= '<button type="button" class="btn btn-default' . ($connected ? '' : ' hidden') . '" data-market-action="reconnect"><i class="fas fa-sync"></i> {{Reconnecter}}</button>';
+													$div .= '<button type="button" class="btn btn-danger' . ($connected ? '' : ' hidden') . '" data-market-action="disconnect"><i class="fas fa-sign-out-alt"></i> {{Déconnecter}}</button>';
+													$div .= '</div></div>';
+													break;
 												case 'checkbox':
 													$div .= '<input type="checkbox" class="configKey" data-l1key="' . $key . '::' . $pKey . '" value="' . $default . '">';
 													break;
@@ -1949,9 +1946,9 @@ $productName = config::byKey('product_name');
 										}
 										if (isset($value['scope']['test']) && $value['scope']['test']) {
 											$div .= '<div class="form-group">';
-											$div .= '<label class="col-lg-3 col-md-4 col-xs-6 control-label">{{Tester/Synchroniser}}</label>';
+											$div .= '<label class="col-lg-3 col-md-4 col-xs-6 control-label">' . ($key === 'market' ? '{{Synchroniser}}' : '{{Tester/Synchroniser}}') . '</label>';
 											$div .= '<div class="col-lg-3 col-md-4 col-xs-5">';
-											$div .= '<a class="btn btn-default testRepoConnection" data-repo="' . $key . '"><i class="fas fa-check"></i> {{Tester}}</a>';
+											$div .= '<a class="btn btn-default testRepoConnection' . ($key === 'market' && !repo_market::connectionStatus()['connected'] ? ' disabled' : '') . '" data-repo="' . $key . '"><i class="fas fa-' . ($key === 'market' ? 'sync' : 'check') . '"></i> ' . ($key === 'market' ? '{{Synchroniser}}' : '{{Tester}}') . '</a>';
 											$div .= '</div>';
 											$div .= '</div>';
 										}
@@ -2187,7 +2184,7 @@ $productName = config::byKey('product_name');
 								$div .= '<sup> <i class="fas fa-question-circle" tooltip="{{Les appels API seront bloqués pour les méthodes du Core.}}"></i></sup>';
 								$div .= '</label>';
 								$div .= '<div class="col-lg-1 col-md-1 col-sm-1 col-xs-6">';
-								$div .= '<input type="checkbox" class="form-control configKey checkContext" data-context="api::restricted" data-l1key="api::' . $plugin->getId() . '::restricted">';
+								$div .= '<input type="checkbox" class="form-control configKey" data-l1key="api::' . $plugin->getId() . '::restricted" checked>';
 								$div .= '</select>';
 								$div .= '</div>';
 								$div .= '<div class="visible-xs col-xs-12"><br/></div>';

@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        debian: [bullseye, bookworm]
+        debian: [bookworm, trixie]
         database: [0, 1]
 
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Check Out Repo
         # Check out the repo, using current branch
         # https://github.com/marketplace/actions/checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: BRANCH name
         # adding infos in the $GITHUB_ENV file and summary
@@ -36,7 +36,6 @@ jobs:
         id: config_tags
         env:
           DOCKER_HUB_REPO: ${{ secrets.DOCKER_HUB_REPO }}
-          TAG_SUFFIX: ${{ matrix.database && 'http-' || '' }}${{ matrix.debian }}
           DEBIAN: ${{ matrix.debian }}
           DATABASE: ${{ matrix.database }}
         run: |
@@ -66,7 +65,7 @@ jobs:
       - name: Cache Docker layers
         # https://github.com/marketplace/actions/cache
         # this action allows caching dependancies and build output
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         id: cache
         with:
           path: /tmp/.buildx-cache
