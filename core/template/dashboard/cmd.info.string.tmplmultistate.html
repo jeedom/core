@@ -32,9 +32,9 @@
         }
 
         if (_options.alertLevel == 'warning') {
-          cmd.querySelector('.value').innerHTML = '<span class="label label-warning"><i class="fas fa-bell"></i> ' + _options.value + '</span>'
+          cmd.querySelector('.value').innerHTML = '<span class="label label-warning"><i class="fas fa-bell"></i> ' + _options.display_value + '</span>'
         } else if (_options.alertLevel == 'danger') {
-          cmd.querySelector('.value').innerHTML = '<span class="label label-danger"><i class="fas fa-exclamation"></i> ' + _options.value + '</span>'
+          cmd.querySelector('.value').innerHTML = '<span class="label label-danger"><i class="fas fa-exclamation"></i> ' + _options.display_value + '</span>'
         }
       }
       document.body.addEventListener('changeThemeEvent', function() {
@@ -50,6 +50,6 @@
       })
     })
 
-    jeedom.cmd.refreshValue([{ cmd_id: '#id#', value: '#value#', display_value: '#state#', valueDate: '#valueDate#', collectDate: '#collectDate#', alertLevel: '#alertLevel#', unit: '#unite#', raw_unit: '#raw_unite#'}])
+    jeedom.cmd.refreshValue([{ cmd_id: '#id#', value: #value_json#, display_value: #state_json#, valueDate: '#valueDate#', collectDate: '#collectDate#', alertLevel: '#alertLevel#', unit: '#unite#', raw_unit: '#raw_unite#'}])
   </script>
 </div>

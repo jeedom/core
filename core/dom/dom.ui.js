@@ -730,11 +730,11 @@ var jeeDialog = (function () {
     //Child title div:
     var toastTitle = document.createElement('div')
     toastTitle.addClass('jeeToast', 'toastTitle')
-    toastTitle.innerHTML = _options.title
+    toastTitle.innerHTML = domUtils.sanitizeHTML(_options.title)
     toast.appendChild(toastTitle)
     //Child message div:
     var toastMessage = document.createElement('div')
-    toastMessage.innerHTML = _options.message
+    toastMessage.innerHTML = domUtils.sanitizeHTML(_options.message)
     toastMessage.addClass('jeeToast', 'toastMessage')
     toast.appendChild(toastMessage)
     //Child progress bar:

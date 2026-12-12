@@ -76,7 +76,7 @@ if (init('type') != '') {
 		log::add('api', 'debug', __('Demande sur l\'api http venant de :', __FILE__) . ' ' . getClientIp() . ' => ' . json_encode($_GET));
 
 		if ($type == 'event' && class_exists($plugin) && method_exists($plugin, 'event')) {
-			log::add('api', 'info', __('Appels de', __FILE__) . ' ' . secureXSS($plugin) . '::event()');
+			log::add('api', 'info', __('Appels de', __FILE__) . ' ' . $plugin . '::event()');
 			$plugin::event();
 			die();
 		}
@@ -304,7 +304,7 @@ try {
 	if ($request == '') {
 		$request = file_get_contents("php://input");
 	}
-	log::add('api', 'info', secureXSS($request) . ' - IP :' . $IP);
+	log::add('api', 'info', $request . ' - IP :' . $IP);
 
 	$jsonrpc = new jsonrpc($request);
 
@@ -1380,7 +1380,7 @@ try {
 	/*             * ************************************************************************ */
 
 	if (isset($params['plugin']) && $params['plugin'] != '' && $params['plugin'] != 'core') {
-		log::add('api', 'info', __('Demande pour le plugin :', __FILE__) . ' ' . secureXSS($params['plugin']));
+		log::add('api', 'info', __('Demande pour le plugin :', __FILE__) . ' ' . $params['plugin']);
 		try {
 			include_file('core', $params['plugin'], 'api', $params['plugin']);
 		} catch (\Exception $e) {
@@ -1452,6 +1452,6 @@ try {
 		$jsonrpc = new jsonrpc($request);
 	}
 	$errorCode = (is_numeric($e->getCode())) ? -32000 - $e->getCode() : -32599;
-	log::add('api', 'info', 'Error code ' . $errorCode . ' : ' . secureXSS($message));
+	log::add('api', 'info', 'Error code ' . $errorCode . ' : ' . $message);
 	$jsonrpc->makeError($errorCode, $message);
 }

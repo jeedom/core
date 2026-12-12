@@ -1826,7 +1826,7 @@ class cmd {
 			if ($widgetHelp == '') {
 				return '<em>' . __('Aucun paramètre optionnel disponible.', __FILE__) . '</em>';
 			} else {
-				$widgetHelp = strip_tags($widgetHelp, '<div>');
+				$widgetHelp = utils::sanitizeHtml($widgetHelp, array('div'));
 				if ($isCorewidget) {
 					return translate::exec($widgetHelp, 'core/template/' . $_version . '/' . $widget['widgetName'] . '.html');
 				} else {
@@ -1932,8 +1932,12 @@ class cmd {
 					if (!isset($test['state_dark'])) {
 						$test['state_dark'] = '';
 					}
-					$test['state_light'] = str_replace(array('#value#', '#state#', '#unite#', '#raw_unite#'), array('"+_options.value+"', '"+_options.display_value+"', '"+_options.unit+"', '"+_options.raw_unit+"'), str_replace('"', "'", $test['state_light']));
-					$test['state_dark'] = str_replace(array('#value#', '#state#', '#unite#', '#raw_unite#'), array('"+_options.value+"', '"+_options.display_value+"', '"+_options.unit+"', '"+_options.raw_unit+"'), str_replace('"', "'", $test['state_dark']));
+					// Conditions keep the raw value. A string inserted into the icon is display HTML.
+					$stateValue = $this->getSubType() == 'string' ? '"+_options.display_value+"' : '"+_options.value+"';
+					$stateTags = array('#value#', '#state#', '#unite#', '#raw_unite#');
+					$stateValues = array($stateValue, '"+_options.display_value+"', '"+_options.unit+"', '"+_options.raw_unit+"');
+					$test['state_light'] = str_replace($stateTags, $stateValues, str_replace('"', "'", $test['state_light']));
+					$test['state_dark'] = str_replace($stateTags, $stateValues, str_replace('"', "'", $test['state_dark']));
 					$test['operation'] = str_replace('"', "'", str_replace('#value#', '_options.value', $test['operation']));
 
 					//ltrim avoid js variable starting with # error
@@ -2048,6 +2052,19 @@ class cmd {
 		return array($val, $div);
 	}
 
+	private static function widgetStringHtml($_value) {
+		// During an upgrade utils may still be the class loaded by the previous Core.
+		$html = method_exists('utils', 'sanitizeHtml') ? utils::sanitizeHtml($_value) : htmlspecialchars((string) $_value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+		return str_replace(array("\r\n", "\r", "\n"), '<br/>', $html);
+	}
+
+	// String widgets embed these values in an inline script. Keep the JSON quotes
+	// and prevent later template substitutions from changing the encoded value.
+	private static function widgetStringJson($_value) {
+		$json = json_encode((string) $_value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
+		return str_replace('#', '\u0023', $json);
+	}
+
 	/**
 	 * Generate HTML representation
 	 *
@@ -2149,14 +2166,19 @@ class cmd {
 			if (!isset($replace['#state#'])) {
 				$replace['#state#'] = $replace['#value#'];
 			}
-			if ($this->getSubType() == 'string') {
-				$replace['#value#'] = str_replace("\n", '<br/>', addslashes($replace['#value#']));
-			}
 			if (method_exists($this, 'formatValueWidget')) {
 				$replace['#state#'] = $this->formatValueWidget($replace['#state#']);
 			}
-
-			$replace['#state#'] = str_replace(array("\'", "'", "\n"), array("'", "\'", '<br/>'), $replace['#state#']);
+			if ($this->getSubType() == 'string') {
+				$replace['#value_json#'] = self::widgetStringJson($replace['#value#']);
+				$replace['#state_html#'] = self::widgetStringHtml($replace['#state#']);
+				$replace['#state_json#'] = self::widgetStringJson($replace['#state_html#']);
+				// Keep the existing placeholders for third-party templates.
+				$replace['#value#'] = str_replace(array("\r\n", "\r", "\n"), '<br/>', addslashes($replace['#value#']));
+				$replace['#state#'] = addcslashes($replace['#state_html#'], "\\'");
+			} else {
+				$replace['#state#'] = str_replace(array("\'", "'", "\n"), array("'", "\'", '<br/>'), $replace['#state#']);
+			}
 			$replace['#collectDate#'] = $this->getCollectDate();
 			$replace['#valueDate#'] = $this->getValueDate();
 			$replace['#alertLevel#'] = $this->getCache('alertLevel', 'none');
@@ -2320,6 +2342,9 @@ class cmd {
 		}
 		if (method_exists($this, 'formatValueWidget')) {
 			$display_value = $this->formatValueWidget($display_value);
+		}
+		if ($this->getSubType() == 'string') {
+			$display_value = self::widgetStringHtml($display_value);
 		}
 		if ($repeat && $this->getConfiguration('repeatEventManagement', 'never') == 'never') {
 			$this->addHistoryValue($value, $this->getCollectDate());

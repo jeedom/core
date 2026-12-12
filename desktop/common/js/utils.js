@@ -1016,17 +1016,9 @@ jeedomUtils.initDisplayAsTable = function() {
   }
 }
 
+// Kept for plugins, see domUtils.sanitizeHTML in core/dom/dom.utils.js
 jeedomUtils.sanitizeHTML = function(_html) {
-  const doc = new DOMParser().parseFromString(_html, 'text/html')
-  doc.querySelectorAll('script, style, iframe, object, embed, link, meta, form, base').forEach(el => el.remove())
-  doc.body.querySelectorAll('*').forEach(el => {
-    for (const attr of [...el.attributes]) {
-      if (attr.name.toLowerCase().startsWith('on')) {
-        el.removeAttribute(attr.name)
-      }
-    }
-  })
-  return doc.body.innerHTML
+  return domUtils.sanitizeHTML(_html)
 }
 
 jeedomUtils.TOOLTIPSOPTIONS = {
