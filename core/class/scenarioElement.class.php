@@ -248,11 +248,15 @@ class scenarioElement {
 			if ($this->getSubElement('in')->getOptions('enable', 1) == 0) {
 				return true;
 			}
-			$time = str_replace(',', '.', $this->getSubElement('in')->execute($_scenario));
-			$time = is_numeric($time) ? ceil((float) $time) : 0;
-			if ($time < 0) {
-				$time = 0;
+			$time = $this->getSubElement('in')->execute($_scenario);
+			if (is_string($time)) {
+				$time = str_replace(',', '.', trim($time));
 			}
+			if (!is_numeric($time) || !is_finite((float) $time) || $time < 0) {
+				$_scenario->setLog(__('[Dans] Délai invalide, bloc ignoré', __FILE__) . ' #' . $this->getId());
+				return false;
+			}
+			$time = ceil((float) $time);
 			if ($time == 0) {
 				$cmd = __DIR__ . '/../../core/php/jeeScenario.php ';
 				$cmd .= ' scenario_id=' . $_scenario->getId();
