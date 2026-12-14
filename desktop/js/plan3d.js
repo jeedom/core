@@ -53,6 +53,15 @@ if (!jeeFrontEnd.plan3d) {
       jeeFrontEnd.plan3d.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
       jeeFrontEnd.plan3d.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
     },
+    pickObject: function() {
+      // First named object under the pointer. Unnamed objects such as the text widget sprites
+      // (a large transparent rectangle around the label) are skipped, so they don't hide the
+      // objects behind them.
+      jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
+      const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
+      const hit = intersects.find(intersect => intersect.object.name != '')
+      return hit ? hit.object : null
+    },
     handleClick3d: function(event) {
       if (event.target.tagName != 'CANVAS') {
         return
@@ -60,12 +69,11 @@ if (!jeeFrontEnd.plan3d) {
       document.getElementById('md_plan3dWidget').empty()
        if (jeeFrontEnd.plan3d.EDIT_MODE == 0) {
         jeeFrontEnd.plan3d.setMouseFromEvent(event)
-        jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
-        const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
-        if (intersects.length > 0) {
+        const object = jeeFrontEnd.plan3d.pickObject()
+        if (object) {
           jeedom.plan3d.byName({
             global: false,
-            name: intersects[0].object.name,
+            name: object.name,
             plan3dHeader_id: plan3dHeader_id,
             error: function(request, status, error) {
               jeedomUtils.showAlert({
@@ -354,13 +362,12 @@ window.registerEvent('dblclick', function(event) {
     return
   }
   jeeFrontEnd.plan3d.setMouseFromEvent(event)
-  jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
-  const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
-  if (intersects.length > 0 && intersects[0].object.name != '') {
+  const object = jeeFrontEnd.plan3d.pickObject()
+  if (object) {
     jeeDialog.dialog({
       id: 'jee_modal',
       title: "{{Configuration de l\'objet}}",
-      contentUrl: 'index.php?v=d&modal=plan3d.configure&plan3dHeader_id=' + plan3dHeader_id + '&name=' + intersects[0].object.name
+      contentUrl: 'index.php?v=d&modal=plan3d.configure&plan3dHeader_id=' + plan3dHeader_id + '&name=' + object.name
     })
   }
 }, false)
