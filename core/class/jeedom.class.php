@@ -371,17 +371,12 @@ class jeedom {
 
 		// PHP version
 		$phpVersion = phpversion();
-		$phpState = true;
-		if (version_compare($phpVersion, '7.4', '<')) {
-			$phpState = false;
-		} else if (version_compare($phpVersion, '8', '<')) {
-			$phpState = 2;
-		}
+		$phpState = version_compare($phpVersion, '7.4', '>=');
 		$return[] = array(
 			'name' => __('Version PHP', __FILE__),
 			'state' => $phpState,
 			'result' => $phpVersion,
-			'comment' => ($phpState === true) ? __('Version de PHP', __FILE__) : __("Cette version de PHP n'est pas officiellement supportée (voir la documentation sur la compatibilité logicielle)", __FILE__),
+			'comment' => $phpState ? __('Version de PHP', __FILE__) : __("Cette version de PHP n'est pas officiellement supportée (voir la documentation sur la compatibilité logicielle)", __FILE__),
 			'key' => 'php::version'
 		);
 
