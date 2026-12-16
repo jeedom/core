@@ -3,6 +3,12 @@
 installVer='24' 	#NodeJS major version to be installed
 minVer='24'	      #min NodeJS major version to be accepted
 
+aptHelper="$(dirname "${BASH_SOURCE[0]}")/apt_wait.sh"
+# Lors d'une installation autonome, partager le même délai entre tous les appels APT.
+if [[ -z ${JEEDOM_APT_BUDGET:-} && -f $aptHelper && -d /var/lib/apt ]]; then
+  exec /bin/bash "$aptHelper" run "${BASH_SOURCE[0]}" "$@"
+fi
+
 # vérifier si toujours nécessaire, cette source traine encore sur certaines smart et si une source est invalide -> nodejs ne s'installera pas
 if ls /etc/apt/sources.list.d/deb-multimedia.list* &>/dev/null; then
   echo "Vérification si la source deb-multimedia existe (bug lors du apt-get update si c'est le cas)"
@@ -52,12 +58,11 @@ cleanupNodeApt() {
 trap cleanupNodeApt EXIT
 
 nodeAptGet() {
-  local helper
-  helper="$(dirname "${BASH_SOURCE[0]}")/apt_wait.sh"
-  if [[ $1 == update && -f $helper ]]; then
-    sudo /bin/bash "$helper" update || [ $? -ne 75 ] || exit 75
+  if [[ -f $aptHelper ]]; then
+    sudo DEBIAN_FRONTEND=noninteractive /bin/bash "$aptHelper" "${JEEDOM_APT_BUDGET:-}" "$@" || [ $? -ne 75 ] || exit 75
   else
-    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"
+    # Anciennes installations où seul install_nodejs.sh a été téléchargé.
+    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=0 "$@"
   fi
 }
 
