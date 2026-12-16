@@ -1368,6 +1368,11 @@ class jeedom {
 			log::add('jeedom', 'error', log::exception($e));
 		}
 		try {
+			securityUpdates::cronHourly();
+		} catch (\Throwable $e) {
+			log::add('jeedom', 'error', log::exception($e));
+		}
+		try {
 			//Check for updates every 24h according to config
 			if (config::byKey('update::autocheck', 'core', 1) == 1 && (config::byKey('update::lastCheck') == '' || (strtotime('now') - strtotime(config::byKey('update::lastCheck'))) > (23 * 3600) || strtotime('now') < strtotime(config::byKey('update::lastCheck')))) {
 				update::checkAllUpdate();

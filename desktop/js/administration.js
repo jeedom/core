@@ -36,6 +36,61 @@ if (!jeeFrontEnd.administration) {
         jeeFrontEnd.modifyWithoutSave = false
       }, 500)
     },
+    securityUpdates: function(operation = 'status', expected = operation) {
+      const panel = document.getElementById('div_securityUpdates')
+      if (!panel || panel.dataset.loading) return
+      const field = name => panel.querySelector('[data-' + name + ']')
+      const status = field('status')
+      const buttons = panel.querySelectorAll('button')
+      panel.dataset.loading = '1'
+      buttons.forEach(button => button.disabled = true)
+      const unlock = () => {
+        delete panel.dataset.loading
+        buttons.forEach(button => button.disabled = false)
+      }
+      jeedom.securityUpdates({
+        operation: operation,
+        confirmed: operation !== 'status',
+        global: false,
+        error: error => {
+          unlock()
+          status.textContent = error.message
+        },
+        success: data => {
+          if (!panel.isConnected) return
+          if (data.busy) {
+            status.textContent = '{{Configuration en cours…}}'
+            setTimeout(() => {
+              if (!panel.isConnected) return
+              unlock()
+              this.securityUpdates('status', expected)
+            }, 2000)
+            return
+          }
+          unlock()
+          if (!data.supported) {
+            status.textContent = '{{Disponible sur Debian avec systemd. En conteneur, gérez les mises à jour depuis l’hôte.}}'
+            return
+          }
+          status.textContent = data.active ? '{{Active}}' : (data.enabled ? '{{Configuration incomplète ou planification inactive}}' : '{{Désactivée}}')
+          panel.querySelector('[data-operation="enable"]').classList.toggle('hidden', data.active)
+          panel.querySelector('[data-operation="disable"]').classList.toggle('hidden', !data.enabled)
+          field('external').classList.toggle('hidden', !data.enabled || data.managed)
+          field('history').classList.toggle('hidden', !data.enabled && !data.lastRun)
+          const date = stamp => stamp ? new Date(stamp * 1000).toLocaleString() : '{{Aucun passage enregistré}}'
+          field('lists').textContent = date(data.lastUpdate)
+          field('run').textContent = date(data.lastRun)
+          field('count').textContent = data.packages ?? '{{Indisponible}}'
+          field('lists').classList.toggle('text-danger', data.listsLate)
+          field('run').classList.toggle('text-danger', data.runLate)
+          field('late').classList.toggle('hidden', !data.listsLate && !data.runLate)
+          field('reboot').classList.toggle('hidden', !data.reboot)
+          if ((expected === 'enable' && !data.active) || (expected === 'disable' && data.enabled)) {
+            jeedomUtils.showAlert({ message: '{{Échec de la configuration. Vérifiez la présence du dépôt Debian Security et consultez le journal système de jeedom-security-updates.service.}}', level: 'danger' })
+          }
+        }
+      })
+    },
     updateMarketConnection: function(state) {
       const container = document.getElementById('div_marketConnection')
       if (!container) return
@@ -574,6 +629,7 @@ document.getElementById('in_searchConfig').addEventListener('keyup', function(ev
     }
   })
   jeedomUtils.dateTimePickerInit()
+  if (resultDiv.querySelector('#div_securityUpdates')) jeeP.securityUpdates()
   jeeP.initSearchLinks()
   jeedomUtils.initTooltips()
 })
@@ -752,6 +808,7 @@ document.getElementById('interfacetab').addEventListener('click', function(event
 */
 document.getElementById('tablist').addEventListener('click', function(event) {
   var _target = null
+  if (event.target.closest('[data-target="#ostab"]')) jeeP.securityUpdates()
   if (_target = event.target.closest('#bt_networkTab')) {
     var tableBody = document.getElementById('networkInterfacesTable').tBodies[0]
     if (tableBody.children.length == 0) {
@@ -1483,6 +1540,20 @@ document.getElementById('apitab').addEventListener('click', function(event) {
 /**************************OSDB***********************************/
 /*Events delegations
 */
+if (window.location.hash === '#ostab' || document.getElementById('ostab').classList.contains('active')) jeeP.securityUpdates()
+document.getElementById('div_securityUpdates').addEventListener('click', function(event) {
+  const button = event.target.closest('[data-operation]')
+  if (!button) return
+  const operation = button.dataset.operation
+  if (operation === 'status') return jeeP.securityUpdates()
+  const warning = operation === 'enable'
+    ? '{{Jeedom va modifier la configuration APT de toute la machine pour installer chaque jour les correctifs de sécurité Debian. Les dépôts tiers seront exclus. Des services peuvent redémarrer et vos automatismes peuvent être interrompus. La box ne redémarrera pas automatiquement. Vérifiez que vous disposez d’une sauvegarde récente. Activer maintenant ?}}'
+    : '{{Désactiver les installations automatiques par APT sur toute la machine, y compris celles configurées par l’image ou un administrateur ? Vous devrez appliquer les correctifs manuellement.}}'
+  jeeDialog.confirm(warning, confirmed => {
+    if (confirmed) jeeP.securityUpdates(operation)
+  })
+})
+
 document.getElementById('ostab').addEventListener('click', function(event) {
   var _target = null
   if (_target = event.target.closest('#bt_cleanFileSystemRight')) {

@@ -1,0 +1,154 @@
+<?php
+
+/* This file is part of Jeedom.
+*
+* Jeedom is free software: you can redistribute it and/or modify
+* it under the terms of the GNU General Public License as published by
+* the Free Software Foundation, either version 3 of the License, or
+* (at your option) any later version.
+*
+* Jeedom is distributed in the hope that it will be useful,
+* but WITHOUT ANY WARRANTY; without even the implied warranty of
+* MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+* GNU General Public License for more details.
+*
+* You should have received a copy of the GNU General Public License
+* along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
+*/
+
+class securityUpdates {
+	private const POLICY = '/etc/apt/apt.conf.d/99zzzz-jeedom-security-upgrades';
+	private const UNIT = 'jeedom-security-updates.service';
+
+	public static function supported(): bool {
+		if (!is_dir('/run/systemd/system') || is_file('/.dockerenv') || is_file('/.dockerinit') || is_file('/run/.containerenv') || is_file('/run/systemd/container')) {
+			return false;
+		}
+		$os = is_readable('/etc/os-release') ? parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();
+		return ($os['ID'] ?? '') === 'debian' && !empty($os['VERSION_CODENAME']) && is_executable('/usr/bin/apt-config');
+	}
+
+	public static function configure($_operation, $_confirmed): void {
+		if ($_confirmed !== '1' || !in_array($_operation, array('enable', 'disable'), true) || !self::supported()) {
+			throw new Exception(__('Modification des mises à jour automatiques non autorisée.', __FILE__));
+		}
+		// Une seule opération à la fois, indépendante de la durée de la requête HTTP.
+		$script = __DIR__ . '/../../resources/security_updates.sh';
+		exec(system::getCmdSudo() . '/usr/bin/systemd-run --quiet --no-block --collect --service-type=oneshot --unit=' . self::UNIT
+			. ' /bin/sh ' . escapeshellarg($script) . ' ' . escapeshellarg($_operation) . ' 2>&1', $output, $code);
+		if ($code !== 0) {
+			log::add('jeedom', 'error', implode("\n", $output));
+			throw new Exception(__('Impossible de lancer la configuration des mises à jour. Consultez le journal Jeedom.', __FILE__));
+		}
+	}
+
+	private static function timestamp(string $_path): ?int {
+		return is_file($_path) ? filemtime($_path) : null;
+	}
+
+	private static function health(): array {
+		// Lire les valeurs effectives, y compris celles de l'image ou d'une ancienne bêta.
+		exec('/usr/bin/apt-config shell Periodic APT::Periodic::Enable Lists APT::Periodic::Update-Package-Lists Upgrade APT::Periodic::Unattended-Upgrade Shutdown Unattended-Upgrade::InstallOnShutdown/b', $lines, $code);
+		if ($code !== 0) {
+			throw new Exception(__('Lecture de la configuration APT impossible.', __FILE__));
+		}
+		$apt = array('Periodic' => '1', 'Lists' => '0', 'Upgrade' => '0', 'Shutdown' => 'false');
+		foreach ($lines as $line) {
+			list($key, $value) = explode('=', $line, 2);
+			$apt[$key] = trim($value, "'");
+		}
+		$enabled = !empty($apt['Upgrade']) || $apt['Shutdown'] === 'true';
+		$active = false;
+		if (!empty($apt['Upgrade']) && !empty($apt['Periodic']) && !empty($apt['Lists']) && is_executable('/usr/bin/unattended-upgrade')) {
+			exec('systemctl show --property=ActiveState,UnitFileState apt-daily.timer apt-daily-upgrade.timer', $timers, $code);
+			$states = array_count_values($timers);
+			$active = $code === 0 && ($states['ActiveState=active'] ?? 0) === 2 && ($states['UnitFileState=enabled'] ?? 0) === 2;
+		}
+
+		$lastUpdate = self::timestamp('/var/lib/apt/periodic/update-stamp');
+		$lastRun = self::timestamp('/var/lib/apt/periodic/upgrade-stamp');
+		$since = self::timestamp(self::POLICY)
+			?? self::timestamp('/etc/apt/apt.conf.d/99zz-luna-security')
+			?? self::timestamp('/etc/apt/apt.conf.d/99zz-jeedom-security-upgrades')
+			?? self::timestamp('/etc/apt/apt.conf.d/99jeedom-atlas-security')
+			?? self::timestamp('/etc/apt/apt.conf.d/20auto-upgrades');
+		$limit = time() - 7 * 86400;
+		return array(
+			'enabled' => $enabled,
+			'active' => $active,
+			'managed' => is_file(self::POLICY),
+			'lastUpdate' => $lastUpdate,
+			'lastRun' => $lastRun,
+			'listsLate' => $enabled && ($lastUpdate ?? $since ?? PHP_INT_MAX) <= $limit,
+			'runLate' => $enabled && ($lastRun ?? $since ?? PHP_INT_MAX) <= $limit,
+		);
+	}
+
+	public static function status(): array {
+		if (!self::supported()) {
+			return array('supported' => false);
+		}
+		$state = exec('systemctl show --property=ActiveState --value ' . self::UNIT . ' 2>/dev/null');
+		if (in_array($state, array('activating', 'active', 'deactivating'), true)) {
+			return array('supported' => true, 'busy' => true);
+		}
+		$status = self::health();
+		$status['supported'] = true;
+		$status['packages'] = self::packageCount($status['lastRun']);
+		$status['reboot'] = $status['enabled'] && (is_file('/run/reboot-required') || !empty(message::byPluginLogicalId('core', 'securityReboot')));
+		return $status;
+	}
+
+	// L'historique APT est en heure locale du système, qui peut différer de celle de Jeedom.
+	private static function packageCount(?int $_lastRun): ?int {
+		if ($_lastRun === null) {
+			return null;
+		}
+		$files = array_filter(array('/var/log/apt/history.log.1.gz', '/var/log/apt/history.log'), 'is_readable');
+		if (empty($files)) {
+			return null;
+		}
+		$script = <<<'AWK'
+BEGIN { split(last, cutoff, " ") }
+/^Start-Date:/ { automatic = 0; packages = 0 }
+/^Commandline:/ { automatic = ($2 == "/usr/bin/unattended-upgrade" || $2 == "unattended-upgrade") }
+automatic && /^(Install|Upgrade):/ { packages += gsub(/\(/, "") }
+/^Error:/ { automatic = 0 }
+automatic && /^End-Date:/ && $2 == cutoff[1] && $3 <= cutoff[2] { total += packages }
+END { print total + 0 }
+AWK;
+		$count = exec('zcat -f ' . implode(' ', $files) . ' | awk -v last="$(date -d @' . $_lastRun . ' "+%F %T")" ' . escapeshellarg($script), $output, $code);
+		return $code === 0 && is_numeric($count) ? (int) $count : null;
+	}
+
+	private static function alert(string $_id, bool $_show, string $_message): void {
+		$exists = !empty(message::byPluginLogicalId('core', $_id));
+		if ($_show && !$exists) {
+			message::add('core', $_message, '', $_id);
+		} elseif (!$_show && $exists) {
+			message::removeAll('core', $_id);
+		}
+	}
+
+	public static function cronHourly(): void {
+		if (!self::supported()) {
+			return;
+		}
+		$status = self::health();
+		self::alert('securityUpdatesLate', $status['listsLate'] || $status['runLate'],
+			__('Depuis au moins 7 jours, Debian n’a pas réussi à actualiser ses dépôts ou à vérifier les mises à jour automatiques. Consultez la configuration de Jeedom, onglet OS/DB.', __FILE__));
+
+		$reboot = $status['enabled'] && is_file('/run/reboot-required');
+		if ($status['enabled'] && !$reboot && is_executable('/usr/sbin/needrestart')) {
+			// Le mode batch ne relance aucun service. Ne conserver que le besoin de redémarrage.
+			exec(system::getCmdSudo() . '/usr/bin/timeout 60 /usr/sbin/needrestart -b 2>/dev/null', $output, $code);
+			if ($code !== 0) {
+				log::add('jeedom', 'debug', 'needrestart (' . $code . ')');
+				return;
+			}
+			$reboot = !empty(preg_grep('/^NEEDRESTART-((SVC|SESS): |KSTA: [23]$|UCSTA: 2$)/', $output));
+		}
+		self::alert('securityReboot', $reboot,
+			__('Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.', __FILE__));
+	}
+}

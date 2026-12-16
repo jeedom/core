@@ -2218,6 +2218,26 @@ $productName = config::byKey('product_name');
 				<br>
 				<form class="form-horizontal">
 					<fieldset>
+						<legend><i class="fas fa-shield-alt"></i> {{Mises à jour de sécurité Debian}}</legend>
+						<div class="form-group" id="div_securityUpdates">
+							<label class="col-lg-4 col-md-4 col-sm-5 control-label">{{Installation automatique des mises à jour de sécurité}}</label>
+							<div class="col-lg-8 col-md-8 col-sm-7">
+								<span data-status role="status">{{Lecture de la configuration…}}</span>
+								<button type="button" class="btn btn-success hidden" data-operation="enable">{{Activer}}</button>
+								<button type="button" class="btn btn-warning hidden" data-operation="disable">{{Désactiver}}</button>
+								<button type="button" class="btn btn-default" data-operation="status" title="{{Actualiser}}"><i class="fas fa-sync"></i></button>
+								<div class="help-block hidden" data-external>{{La configuration existante du système est conservée. Elle peut couvrir d’autres dépôts.}}</div>
+								<div class="hidden" data-history>
+									<div>{{Dernière actualisation des dépôts}} · <strong data-lists></strong></div>
+									<div>{{Dernier passage automatique réussi}} · <strong data-run></strong></div>
+									<div>{{Paquets installés ou mis à jour le jour du dernier passage, jusqu’à cette heure}} · <strong data-count></strong></div>
+									<div class="text-warning hidden" data-late>{{Au moins 7 jours sans actualisation des dépôts ou sans passage réussi.}}</div>
+									<div class="text-warning hidden" data-reboot>{{Redémarrez la box complète pour appliquer toutes les mises à jour.}}</div>
+								</div>
+							</div>
+						</div>
+					</fieldset>
+					<fieldset>
 						<legend><i class="fas fa-hospital-symbol"></i> {{Vérifications Système}}</legend>
 						<div class="form-group">
 							<label class="col-lg-4 col-md-4 col-sm-5 col-xs-8 control-label"><i class="fas fa-recycle"></i> {{Vérification générale}}

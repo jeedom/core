@@ -1026,6 +1026,18 @@ jeedom.cleanFileSystemRight = function (_params) {
   domUtils.ajax(paramsAJAX)
 }
 
+jeedom.securityUpdates = function (_params) {
+  const params = domUtils.extend({}, jeedom.private.default_params, _params || {})
+  const paramsAJAX = jeedom.private.getParamsAJAX(params)
+  paramsAJAX.url = 'core/ajax/jeedom.ajax.php'
+  paramsAJAX.data = {
+    action: 'securityUpdates',
+    operation: params.operation || 'status',
+    confirmed: params.confirmed === true ? 1 : 0
+  }
+  domUtils.ajax(paramsAJAX)
+}
+
 jeedom.consistency = function (_params) {
   const paramsRequired = []
   const paramsSpecifics = {}
