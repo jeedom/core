@@ -21,7 +21,10 @@ class securityUpdates {
 	private const UNIT = 'jeedom-security-updates.service';
 
 	public static function supported(): bool {
-		if (!is_dir('/run/systemd/system') || is_file('/.dockerenv') || is_file('/.dockerinit') || is_file('/run/.containerenv') || is_file('/run/systemd/container')) {
+		if (jeedom::getHardwareName() === 'docker') {
+			return false;
+		}
+		if (!is_dir('/run/systemd/system') || is_file('/run/.containerenv') || is_file('/run/systemd/container')) {
 			return false;
 		}
 		$os = is_readable('/etc/os-release') ? parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();

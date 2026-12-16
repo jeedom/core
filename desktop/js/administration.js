@@ -69,7 +69,7 @@ if (!jeeFrontEnd.administration) {
           }
           unlock()
           if (!data.supported) {
-            status.textContent = '{{Disponible sur Debian avec systemd. En conteneur, gérez les mises à jour depuis l’hôte.}}'
+            status.textContent = '{{Disponible sur Debian avec systemd.}}'
             return
           }
           status.textContent = data.active ? '{{Active}}' : (data.enabled ? '{{Configuration incomplète ou planification inactive}}' : '{{Désactivée}}')
@@ -1541,7 +1541,7 @@ document.getElementById('apitab').addEventListener('click', function(event) {
 /*Events delegations
 */
 if (window.location.hash === '#ostab' || document.getElementById('ostab').classList.contains('active')) jeeP.securityUpdates()
-document.getElementById('div_securityUpdates').addEventListener('click', function(event) {
+document.getElementById('div_securityUpdates')?.addEventListener('click', function(event) {
   const button = event.target.closest('[data-operation]')
   if (!button) return
   const operation = button.dataset.operation
