@@ -28,7 +28,8 @@ class securityUpdates {
 			return false;
 		}
 		$os = is_readable('/etc/os-release') ? parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();
-		return ($os['ID'] ?? '') === 'debian' && !empty($os['VERSION_CODENAME']) && is_executable('/usr/bin/apt-config');
+		return ($os['ID'] ?? '') === 'debian' && !empty($os['VERSION_CODENAME'])
+			&& is_executable('/usr/bin/apt-config') && jeedom::isCapable('sudo');
 	}
 
 	public static function configure($_operation, $_confirmed): void {
@@ -151,15 +152,33 @@ AWK;
 
 		$reboot = $status['enabled'] && is_file('/run/reboot-required');
 		if ($status['enabled'] && !$reboot && is_executable('/usr/sbin/needrestart')) {
-			// Le mode batch ne relance aucun service. Ne conserver que le besoin de redémarrage.
-			exec(system::getCmdSudo() . '/usr/bin/timeout 60 /usr/sbin/needrestart -b 2>/dev/null', $output, $code);
-			if ($code !== 0) {
-				log::add('jeedom', 'debug', 'needrestart (' . $code . ')');
-				return;
-			}
-			$reboot = !empty(preg_grep('/^NEEDRESTART-((SVC|SESS): |KSTA: [23]$|UCSTA: 2$)/', $output));
+			utils::executeAsync(__CLASS__, 'checkReboot');
+			return;
 		}
-		self::alert('securityReboot', $reboot,
+		self::rebootAlert($reboot);
+	}
+
+	public static function checkReboot(): void {
+		if (!self::supported()) {
+			return;
+		}
+		// Seuls le noyau et le microcode justifient un redémarrage complet.
+		exec(system::getCmdSudo() . '/usr/bin/timeout 60 /usr/sbin/needrestart -b -k -w 2>/dev/null', $output, $code);
+		if ($code !== 0) {
+			log::add('jeedom', 'debug', 'needrestart (' . $code . ')');
+			return;
+		}
+		// La configuration a pu changer pendant le diagnostic.
+		$status = self::status(false);
+		if (!$status['supported'] || !empty($status['busy'])) {
+			return;
+		}
+		$reboot = is_file('/run/reboot-required') || preg_grep('/^NEEDRESTART-(KSTA: [23]|UCSTA: 2)$/', $output);
+		self::rebootAlert($status['enabled'] && $reboot);
+	}
+
+	private static function rebootAlert(bool $_reboot): void {
+		self::alert('securityReboot', $_reboot,
 			__('Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.', __FILE__));
 	}
 }

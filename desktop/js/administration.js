@@ -41,6 +41,21 @@ if (!jeeFrontEnd.administration) {
       if (!panel || panel.disabled) return
       panel.disabled = true
       const status = panel.querySelector('[data-status]')
+      const poll = () => {
+        if (!panel.isConnected) return
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', poll, { once: true })
+        } else if (!panel.isVisible()) {
+          const observer = new ResizeObserver(() => {
+            if (!panel.isVisible()) return
+            observer.disconnect()
+            poll()
+          })
+          observer.observe(panel)
+        } else {
+          request('status')
+        }
+      }
       const request = action => jeedom.securityUpdates({
         operation: action,
         confirmed: action !== 'status',
@@ -53,9 +68,7 @@ if (!jeeFrontEnd.administration) {
           if (!panel.isConnected) return
           if (data.busy) {
             status.textContent = '{{Configuration en cours…}}'
-            setTimeout(() => {
-              if (panel.isConnected) request('status')
-            }, 2000)
+            setTimeout(poll, 2000)
             return
           }
           panel.disabled = false
@@ -68,7 +81,8 @@ if (!jeeFrontEnd.administration) {
       const field = name => panel.querySelector('[data-' + name + ']')
       const status = field('status')
       if (!data.supported) {
-        status.textContent = '{{Disponible sur Debian avec systemd.}}'
+        status.textContent = '{{Disponible sur Debian avec systemd et sudo.}}'
+        panel.querySelectorAll('[data-operation="enable"], [data-operation="disable"]').forEach(button => button.classList.add('hidden'))
         return
       }
       status.textContent = data.active ? '{{Active}}' : (data.enabled ? '{{Configuration incomplète ou planification inactive}}' : '{{Désactivée}}')
@@ -562,6 +576,7 @@ jeeFrontEnd.administration.init()
 document.getElementById('in_searchConfig').addEventListener('keyup', function(event) {
   var search = this.value
   var resultDiv = document.getElementById('searchResult')
+  const hadSecurityUpdates = resultDiv.querySelector('#div_securityUpdates')
 
   //place back found els with unique span id to place them back to right place. Avoid cloning els to not break saveConfig().
   document.querySelectorAll('span[searchId]').forEach(_span => {
@@ -626,7 +641,7 @@ document.getElementById('in_searchConfig').addEventListener('keyup', function(ev
     }
   })
   jeedomUtils.dateTimePickerInit()
-  if (resultDiv.querySelector('#div_securityUpdates')) jeeP.securityUpdates()
+  if (!hadSecurityUpdates && resultDiv.querySelector('#div_securityUpdates')) jeeP.securityUpdates()
   jeeP.initSearchLinks()
   jeedomUtils.initTooltips()
 })
