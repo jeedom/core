@@ -9,7 +9,8 @@ case "${1:-}" in
 esac
 
 work=$(mktemp -d "$(dirname "$target")/.jeedom-security.XXXXXX")
-tmp="$work/policy"
+tmp="$work/tmp"
+policy="$work/policy"
 previous="$work/previous"
 auto_config=/etc/apt/apt.conf.d/20auto-upgrades
 first_install=false
@@ -21,32 +22,30 @@ cleanup() {
             mv -f "$previous" "$target"
         elif $first_install && [ -f "$auto_config" ]; then
             # Le paquet a créé 20auto-upgrades. Ne pas activer les mises à jour par accident.
-            disable_upgrades
+            write_config 0
         else
             rm -f "$target"
         fi
     fi
-    rm -f "$tmp" "$previous"
+    rm -f "$tmp" "$previous" "$policy"
     rmdir "$work"
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+# Sans politique en second argument, seule la surcharge de désactivation est écrite.
 write_config() {
+    printf 'APT::Periodic::Unattended-Upgrade "%s";\n' "$1" > "$tmp"
+    echo 'Unattended-Upgrade::InstallOnShutdown "false";' >> "$tmp"
+    if [ -n "${2:-}" ]; then
+        cat "$2" >> "$tmp"
+    fi
     chmod 0644 "$tmp"
     mv -f "$tmp" "$target"
 }
 
-# Ne pas arrêter les timers partagés ni supprimer les fichiers de l'administrateur.
-disable_upgrades() {
-    cat > "$tmp" <<'EOF'
-APT::Periodic::Unattended-Upgrade "0";
-Unattended-Upgrade::InstallOnShutdown "false";
-EOF
-    write_config
-}
 if [ "$1" = disable ]; then
-    disable_upgrades
+    write_config 0
     exit 0
 fi
 
@@ -71,15 +70,14 @@ fi
 rollback=true
 
 if ! command -v unattended-upgrade >/dev/null || [ ! -x /usr/sbin/needrestart ]; then
-    disable_upgrades
+    write_config 0
     DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=60 \
         -y --no-remove --no-install-recommends --no-upgrade install unattended-upgrades needrestart
 fi
 
-cat > "$tmp" <<'EOF'
+cat > "$policy" <<'EOF'
 APT::Periodic::Enable "1";
 APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "0";
 APT::Periodic::Download-Upgradeable-Packages "0";
 APT::Periodic::AutocleanInterval "7";
 
@@ -91,17 +89,16 @@ Unattended-Upgrade::Origins-Pattern {
     "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
 };
 Unattended-Upgrade::Automatic-Reboot "false";
-Unattended-Upgrade::InstallOnShutdown "false";
 Unattended-Upgrade::Remove-New-Unused-Dependencies "false";
 Unattended-Upgrade::Remove-Unused-Dependencies "false";
 EOF
 
-# Seules les box à noyau spécifique imposent de conserver les anciens noyaux.
-if grep -Eiq '^(atlas|luna|smart)$' /etc/jeedom_board 2>/dev/null ||
+# Les marqueurs de l'image restent utiles si le modèle mémorisé par Jeedom est incorrect.
+if [ "${2:-}" = --keep-kernel ] || grep -Eiq '^(atlas|luna|smart)$' /etc/jeedom_board 2>/dev/null ||
     [ -f /etc/update-motd.d/10-armbian-header-jeedomatlas ] ||
     [ -x /usr/libexec/luna-control ] ||
     [ -f /media/boot/multiboot/meson64_odroidc2.dtb.linux ]; then
-    cat >> "$tmp" <<'EOF'
+    cat >> "$policy" <<'EOF'
 Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";
 Unattended-Upgrade::Package-Blacklist {
     "^linux-image-";
@@ -112,17 +109,16 @@ Unattended-Upgrade::Package-Blacklist {
 };
 EOF
 fi
-write_config
+write_config 0 "$policy"
 
 # Vérifier les réglages effectifs avant d'autoriser la première installation.
 # Un fichier chargé plus tard peut par exemple ajouter un autre dépôt.
 origins=$(apt-config dump --format '%v%n' Unattended-Upgrade::Allowed-Origins Unattended-Upgrade::Origins-Pattern | sed '/^$/d')
-expected=$(sed -n 's/^    "\(origin=.*\)";$/\1/p' "$target")
+expected=$(sed -n 's/^    "\(origin=.*\)";$/\1/p' "$policy")
 if [ -z "$expected" ] || [ "$origins" != "$expected" ] || [ "$(apt-config shell reboot Unattended-Upgrade::Automatic-Reboot/b)" != "reboot='false'" ]; then
     echo "Les réglages APT locaux sont incompatibles avec la politique de sécurité Jeedom." >&2
     exit 1
 fi
 systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
-sed 's/^APT::Periodic::Unattended-Upgrade "0";$/APT::Periodic::Unattended-Upgrade "1";/' "$target" > "$tmp"
-write_config
+write_config 1 "$policy"
 rollback=false

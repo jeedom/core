@@ -2220,9 +2220,9 @@ $productName = config::byKey('product_name');
 					<?php if (securityUpdates::supported()) { ?>
 						<fieldset>
 							<legend><i class="fas fa-shield-alt"></i> {{Mises à jour de sécurité Debian}}</legend>
-							<div class="form-group" id="div_securityUpdates">
+							<div class="form-group">
 								<label class="col-lg-4 col-md-4 col-sm-5 control-label">{{Installation automatique des mises à jour de sécurité}}</label>
-								<div class="col-lg-8 col-md-8 col-sm-7">
+								<fieldset id="div_securityUpdates" class="col-lg-8 col-md-8 col-sm-7" style="margin:0">
 									<span data-status role="status">{{Lecture de la configuration…}}</span>
 									<button type="button" class="btn btn-success hidden" data-operation="enable">{{Activer}}</button>
 									<button type="button" class="btn btn-warning hidden" data-operation="disable">{{Désactiver}}</button>
@@ -2235,7 +2235,7 @@ $productName = config::byKey('product_name');
 										<div class="text-warning hidden" data-late>{{Au moins 7 jours sans actualisation des dépôts ou sans passage réussi.}}</div>
 										<div class="text-warning hidden" data-reboot>{{Redémarrez la box complète pour appliquer toutes les mises à jour.}}</div>
 									</div>
-								</div>
+								</fieldset>
 							</div>
 						</fieldset>
 					<?php } ?>

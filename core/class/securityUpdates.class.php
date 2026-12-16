@@ -37,8 +37,9 @@ class securityUpdates {
 		}
 		// Une seule opération à la fois, indépendante de la durée de la requête HTTP.
 		$script = __DIR__ . '/../../resources/security_updates.sh';
+		$keepKernel = in_array(strtolower(jeedom::getHardwareName()), array('atlas', 'luna', 'smart'), true);
 		exec(system::getCmdSudo() . '/usr/bin/systemd-run --quiet --no-block --collect --service-type=oneshot --unit=' . self::UNIT
-			. ' /bin/sh ' . escapeshellarg($script) . ' ' . escapeshellarg($_operation) . ' 2>&1', $output, $code);
+			. ' /bin/sh ' . escapeshellarg($script) . ' ' . escapeshellarg($_operation) . ($keepKernel ? ' --keep-kernel' : '') . ' 2>&1', $output, $code);
 		if ($code !== 0) {
 			log::add('jeedom', 'error', implode("\n", $output));
 			throw new Exception(__('Impossible de lancer la configuration des mises à jour. Consultez le journal Jeedom.', __FILE__));
@@ -49,7 +50,7 @@ class securityUpdates {
 		return is_file($_path) ? filemtime($_path) : null;
 	}
 
-	private static function health(): array {
+	private static function aptConfig(): array {
 		// Lire les valeurs effectives, y compris celles de l'image ou d'une ancienne bêta.
 		exec('/usr/bin/apt-config shell Periodic APT::Periodic::Enable Lists APT::Periodic::Update-Package-Lists Upgrade APT::Periodic::Unattended-Upgrade Shutdown Unattended-Upgrade::InstallOnShutdown/b', $lines, $code);
 		if ($code !== 0) {
@@ -60,35 +61,16 @@ class securityUpdates {
 			list($key, $value) = explode('=', $line, 2);
 			$apt[$key] = trim($value, "'");
 		}
-		$enabled = !empty($apt['Upgrade']) || $apt['Shutdown'] === 'true';
-		$active = false;
-		if (!empty($apt['Upgrade']) && !empty($apt['Periodic']) && !empty($apt['Lists']) && is_executable('/usr/bin/unattended-upgrade')) {
-			exec('systemctl show --property=ActiveState,UnitFileState apt-daily.timer apt-daily-upgrade.timer', $timers, $code);
-			$states = array_count_values($timers);
-			$active = $code === 0 && ($states['ActiveState=active'] ?? 0) === 2 && ($states['UnitFileState=enabled'] ?? 0) === 2;
-		}
-
-		$lastUpdate = self::timestamp('/var/lib/apt/periodic/update-stamp');
-		$lastRun = self::timestamp('/var/lib/apt/periodic/upgrade-stamp');
-		$since = self::timestamp(self::POLICY)
-			?? self::timestamp('/etc/apt/apt.conf.d/99zz-luna-security')
-			?? self::timestamp('/etc/apt/apt.conf.d/99zz-jeedom-security-upgrades')
-			?? self::timestamp('/etc/apt/apt.conf.d/99jeedom-atlas-security')
-			?? self::timestamp('/etc/apt/apt.conf.d/20auto-upgrades');
-		// Une réactivation laisse les anciens horodatages APT en place.
-		$limit = time() - 7 * 86400;
-		return array(
-			'enabled' => $enabled,
-			'active' => $active,
-			'managed' => is_file(self::POLICY),
-			'lastUpdate' => $lastUpdate,
-			'lastRun' => $lastRun,
-			'listsLate' => $enabled && (max($lastUpdate, $since) ?? PHP_INT_MAX) <= $limit,
-			'runLate' => $enabled && (max($lastRun, $since) ?? PHP_INT_MAX) <= $limit,
-		);
+		return $apt;
 	}
 
-	public static function status(): array {
+	private static function timersActive(): bool {
+		exec('systemctl show --property=ActiveState,UnitFileState apt-daily.timer apt-daily-upgrade.timer', $timers, $code);
+		$states = array_count_values($timers);
+		return $code === 0 && ($states['ActiveState=active'] ?? 0) === 2 && ($states['UnitFileState=enabled'] ?? 0) === 2;
+	}
+
+	public static function status(bool $_details = true): array {
 		if (!self::supported()) {
 			return array('supported' => false);
 		}
@@ -96,10 +78,35 @@ class securityUpdates {
 		if (in_array($state, array('activating', 'active', 'deactivating'), true)) {
 			return array('supported' => true, 'busy' => true);
 		}
-		$status = self::health();
-		$status['supported'] = true;
-		$status['packages'] = self::packageCount($status['lastRun']);
-		$status['reboot'] = $status['enabled'] && (is_file('/run/reboot-required') || !empty(message::byPluginLogicalId('core', 'securityReboot')));
+
+		$apt = self::aptConfig();
+		$enabled = !empty($apt['Upgrade']) || $apt['Shutdown'] === 'true';
+		$lastUpdate = self::timestamp('/var/lib/apt/periodic/update-stamp');
+		$lastRun = self::timestamp('/var/lib/apt/periodic/upgrade-stamp');
+		$policy = self::timestamp(self::POLICY);
+		$since = $policy
+			?? self::timestamp('/etc/apt/apt.conf.d/99zz-luna-security')
+			?? self::timestamp('/etc/apt/apt.conf.d/99zz-jeedom-security-upgrades')
+			?? self::timestamp('/etc/apt/apt.conf.d/99jeedom-atlas-security')
+			?? self::timestamp('/etc/apt/apt.conf.d/20auto-upgrades');
+		// Une réactivation laisse les anciens horodatages APT en place.
+		$limit = time() - 7 * 86400;
+		$status = array(
+			'supported' => true,
+			'enabled' => $enabled,
+			'lastUpdate' => $lastUpdate,
+			'lastRun' => $lastRun,
+			'listsLate' => $enabled && (max($lastUpdate, $since) ?? PHP_INT_MAX) <= $limit,
+			'runLate' => $enabled && (max($lastRun, $since) ?? PHP_INT_MAX) <= $limit,
+		);
+		// Le contrôle horaire n'a besoin ni des timers ni de l'historique des paquets.
+		if ($_details) {
+			$status['managed'] = $policy !== null;
+			$status['active'] = !empty($apt['Upgrade']) && !empty($apt['Periodic']) && !empty($apt['Lists'])
+				&& is_executable('/usr/bin/unattended-upgrade') && self::timersActive();
+			$status['packages'] = self::packageCount($lastRun);
+			$status['reboot'] = $enabled && (is_file('/run/reboot-required') || !empty(message::byPluginLogicalId('core', 'securityReboot')));
+		}
 		return $status;
 	}
 
@@ -135,10 +142,10 @@ AWK;
 	}
 
 	public static function cronHourly(): void {
-		if (!self::supported()) {
+		$status = self::status(false);
+		if (!$status['supported'] || !empty($status['busy'])) {
 			return;
 		}
-		$status = self::health();
 		self::alert('securityUpdatesLate', $status['listsLate'] || $status['runLate'],
 			__('Depuis au moins 7 jours, Debian n’a pas réussi à actualiser ses dépôts ou à vérifier les mises à jour automatiques. Consultez la configuration de Jeedom, onglet OS/DB.', __FILE__));
 
