@@ -144,6 +144,28 @@ AWK;
 		}
 	}
 
+	public static function clearPreviousBootAlerts(): void {
+		// Jeedom peut redémarrer sans que la box ait redémarré.
+		if (!self::supported() || !is_readable('/proc/stat')) {
+			return;
+		}
+		if (!preg_match('/^btime (\d+)$/m', file_get_contents('/proc/stat'), $matches)) {
+			return;
+		}
+		$bootTime = (int) $matches[1];
+		foreach (array('securityReboot', 'securityServicesRestart') as $id) {
+			if ($id === 'securityReboot' && is_file('/run/reboot-required')) {
+				continue;
+			}
+			foreach (message::byPluginLogicalId('core', $id) as $message) {
+				$date = strtotime($message->getDate());
+				if ($date !== false && $date < $bootTime) {
+					$message->remove();
+				}
+			}
+		}
+	}
+
 	public static function cronHourly(): void {
 		$status = self::status(false);
 		if (!$status['supported'] || !empty($status['busy'])) {
@@ -165,14 +187,25 @@ AWK;
 		}
 		// Le mode batch vérifie aussi les bibliothèques sans relancer les services.
 		exec(system::getCmdSudo() . '/usr/bin/timeout 60 /usr/sbin/needrestart -b 2>/dev/null', $output, $code);
-		if ($code !== 0) {
-			log::add('jeedom', 'debug', 'needrestart (' . $code . ')');
-			return;
-		}
 		// La configuration a pu changer pendant le diagnostic.
 		$status = self::status(false);
 		if (!$status['supported'] || !empty($status['busy'])) {
 			return;
+		}
+		$failures = cache::byKey('securityUpdates::needrestartFailures');
+		if ($code !== 0 && $status['enabled'] && !is_file('/run/reboot-required')) {
+			$count = (int) $failures->getValue(0) + 1;
+			$failures->setValue($count)->save();
+			if ($count === 3) {
+				$reason = $code === 124 ? __('délai de 60 secondes dépassé', __FILE__) : sprintf(__('code de sortie %d', __FILE__), $code);
+				log::add('jeedom', 'error', sprintf(__('Le diagnostic needrestart a échoué trois fois de suite (%s au dernier essai). Les alertes de redémarrage peuvent être obsolètes.', __FILE__), $reason));
+			} else {
+				log::add('jeedom', 'debug', 'needrestart (' . $code . ')');
+			}
+			return;
+		}
+		if ($failures->getValue(0)) {
+			$failures->remove();
 		}
 		self::rebootAlerts($status['enabled'], $output);
 	}

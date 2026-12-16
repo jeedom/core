@@ -1245,6 +1245,12 @@ class jeedom {
 			}
 
 			try {
+				securityUpdates::clearPreviousBootAlerts();
+			} catch (\Throwable $e) {
+				log::add('starting', 'error', log::exception($e));
+			}
+
+			try {
 				log::add('starting', 'debug', __('Consolidation de l\'historique', __FILE__));
 				history::checkCurrentValueAndHistory();
 			} catch (\Throwable $e) {
