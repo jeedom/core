@@ -58,11 +58,14 @@ cleanupNodeApt() {
 trap cleanupNodeApt EXIT
 
 nodeAptGet() {
-  if [[ -f $aptHelper ]]; then
-    sudo DEBIAN_FRONTEND=noninteractive /bin/bash "$aptHelper" "${JEEDOM_APT_BUDGET:-}" "$@" || [ $? -ne 75 ] || exit 75
-  else
-    # Anciennes installations où seul install_nodejs.sh a été téléchargé.
+  # Anciennes installations où seul install_nodejs.sh a été téléchargé.
+  if [[ ! -f $aptHelper ]]; then
     sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=0 "$@"
+    return
+  fi
+  sudo DEBIAN_FRONTEND=noninteractive /bin/bash "$aptHelper" "${JEEDOM_APT_BUDGET:-}" "$@"
+  if [[ $? -eq 75 ]]; then
+    exit 75
   fi
 }
 

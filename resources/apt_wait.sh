@@ -1,18 +1,23 @@
 #!/bin/bash
-# Seules les attentes de verrou sont débitées. Les commandes restent sans limite de durée.
+# Une installation partage 600 s d'attente entre apt-daily, dpkg et apt-get.
+# Le fichier contient le temps restant en centièmes de seconde, hors travail des paquets.
 timeout=600
+remainingCs=$((timeout * 100))
 daily=/var/lib/apt/daily_lock
-remaining=$((timeout * 100))
+dpkgLocks='/var/lib/dpkg/lock(-frontend)?'
+listLock='/var/lib/apt/lists/lock'
+archiveLock='/var/cache/apt/archives/lock'
+lockError="^E: Could not get lock ($dpkgLocks|$listLock|$archiveLock)([. :]|$)"
 
-# Horloge monotone en centièmes de seconde, y compris si la box ajuste sa date.
-readClock() {
+# L'horloge de la box peut être remise à l'heure pendant l'installation.
+uptimeCs() {
   local uptime
   read -r uptime _ < /proc/uptime || exit 1
-  now=$((10#${uptime/./}))
+  echo "$((10#${uptime/./}))"
 }
 
-if [[ $1 == run ]]; then
-  shift
+# Le sous-shell garde le verrou quotidien et libère son compteur en sortie.
+runInstallation() (
   [[ -d /var/lib/apt ]] || exec /bin/bash "$@"
   sudoCmd=()
   (( EUID == 0 )) || sudoCmd=(sudo)
@@ -20,79 +25,107 @@ if [[ $1 == run ]]; then
     "${sudoCmd[@]}" touch "$daily" || exit 1
   fi
   exec 9<"$daily" || exit 1
-  # Créer le compteur à l'exécution, y compris si le lancement passe par at.
-  budget=$("${sudoCmd[@]}" mktemp /run/jeedom-apt.XXXXXXXX) || exit 1
-  trap '"${sudoCmd[@]}" rm -f -- "$budget"' EXIT
   if ! flock -n 9; then
     echo "Attente du verrou quotidien APT..." >&2
-    readClock
-    start=$now
+    start=$(uptimeCs) || exit 1
     flock -w "$timeout" -E 75 9 || exit $?
-    readClock
-    remaining=$((remaining - now + start))
-    (( remaining > 0 )) || exit 75
+    now=$(uptimeCs) || exit 1
+    remainingCs=$((remainingCs - (now - start)))
+    (( remainingCs > 0 )) || exit 75
   fi
-  echo "$remaining" | "${sudoCmd[@]}" tee "$budget" >/dev/null || exit 1
-  # Le parent conserve le verrou, les démons lancés par les dépendances ne l'héritent pas.
-  JEEDOM_APT_BUDGET="$budget" /bin/bash "$@" 9>&-
-  exit $?
-fi
 
-# Le chemin est passé en argument, car sudo filtre les variables d'environnement.
+  budget=$("${sudoCmd[@]}" mktemp /run/jeedom-apt.XXXXXXXX) || exit 1
+  trap '"${sudoCmd[@]}" rm -f -- "$budget"' EXIT
+  echo "$remainingCs" | "${sudoCmd[@]}" tee "$budget" >/dev/null || exit 1
+  # Les démons lancés par les dépendances ne doivent pas hériter du verrou.
+  JEEDOM_APT_BUDGET="$budget" /bin/bash "$@" 9>&-
+)
+
+# En arrière-plan, le fichier de progression existe dès le début de l'attente.
+runBackground() (
+  script=$1
+  progress=$2
+  if [[ -n $progress ]]; then
+    trap 'rm -f -- "$script" "$progress"' EXIT
+    echo 0 > "$progress"
+  fi
+  runInstallation "$script"
+  status=$?
+  if (( status == 75 )); then
+    echo "APT occupé après 10 minutes d’attente cumulée. Relancez l’installation plus tard." >&2
+  fi
+  exit "$status"
+)
+
+lockHeld() {
+  lslocks -nru -o PATH | grep -Eq "^($1)$"
+}
+
+waitForLock() {
+  local locks=$1 delay=1 now deadline
+  now=$(uptimeCs) || exit 75
+  deadline=$((now + remainingCs))
+  echo "Attente d'un verrou APT/dpkg. Il reste $(((remainingCs + 99) / 100)) s." >&2
+  while true; do
+    if (( remainingCs < 100 )); then
+      printf -v delay '0.%02d' "$remainingCs"
+    fi
+    sleep "$delay"
+    now=$(uptimeCs) || exit 75
+    remainingCs=$((deadline - now))
+    (( remainingCs > 0 )) || exit 75
+    lockHeld "$locks" || break
+  done
+  if [[ -n $budget ]]; then
+    echo "$remainingCs" > "$budget" || exit 75
+  fi
+}
+
+runAptGet() {
+  local errors status locks="$dpkgLocks|$archiveLock"
+  if [[ $1 == update ]]; then
+    locks=$listLock
+  fi
+  # APT renvoie aussi 100 pour les erreurs de dépôt. Ne rejouer que les conflits de verrou.
+  # Le descripteur 3 laisse passer la sortie standard pendant la lecture des erreurs.
+  while true; do
+    errors=$(LC_ALL=C apt-get -o DPkg::Lock::Timeout=0 "$@" 2>&1 >&3)
+    status=$?
+    if (( status == 100 )) && grep -Eq "$lockError" <<< "$errors"; then
+      waitForLock "$locks"
+      continue
+    fi
+    [[ -z $errors ]] || printf '%s\n' "$errors" >&2
+    return "$status"
+  done 3>&1
+}
+
+# Le lanceur crée le compteur une fois. Les commandes suivantes le reçoivent
+# en premier argument, car sudo filtre les variables d'environnement.
+case "$1" in
+  run)        shift; runInstallation "$@"; exit $? ;;
+  background) shift; runBackground "$@"; exit $? ;;
+esac
+
 budget=$1
 shift
 if [[ -n $budget ]]; then
   [[ $budget =~ ^/run/jeedom-apt\.[a-zA-Z0-9]{8}$ && -f $budget ]] || exit 75
-  read -r remaining < "$budget" || exit 75
-  [[ $remaining =~ ^[0-9]+$ ]] || exit 75
+  read -r remainingCs < "$budget" || exit 75
+  [[ $remainingCs =~ ^[0-9]+$ ]] || exit 75
 fi
-
-# Ne relancer APT qu'une fois le verrou libéré, y compris sur les petites box.
-waitForLock() {
-  readClock
-  local deadline=$((now + remaining)) delay=1
-  echo "Attente d'un verrou APT/dpkg. Il reste $(((remaining + 99) / 100)) s." >&2
-  while true; do
-    if (( remaining < 100 )); then
-      printf -v delay '0.%02d' "$remaining"
-    fi
-    sleep "$delay"
-    readClock
-    remaining=$((deadline - now))
-    (( remaining > 0 )) || exit 75
-    lslocks -nru -o PATH | grep -Eq "$1" || break
-  done
-  if [[ -n $budget ]]; then
-    echo "$remaining" > "$budget" || exit 75
-  fi
-}
 
 case "$1" in
   node)
     JEEDOM_APT_BUDGET="$budget" exec /bin/bash "$(dirname "$0")/install_nodejs.sh"
     ;;
   configure)
-    locks='^/var/lib/dpkg/lock(-frontend)?$'
-    if lslocks -nru -o PATH | grep -Eq "$locks"; then
-      waitForLock "$locks"
+    if lockHeld "$dpkgLocks"; then
+      waitForLock "$dpkgLocks"
     fi
     exec dpkg --configure -a --force-confdef
     ;;
+  *)
+    runAptGet "$@"
+    ;;
 esac
-
-# APT ne distingue pas un verrou occupé des autres erreurs (code 100).
-# Désactiver son attente interne pour compter uniquement les pauses avant une nouvelle tentative.
-lockError='^E: Could not get lock (/var/lib/dpkg/lock(-frontend)?|/var/lib/apt/lists/lock|/var/cache/apt/archives/lock)([. :]|$)'
-while true; do
-  errors=$(LC_ALL=C apt-get -o DPkg::Lock::Timeout=0 "$@" 2>&1 >&3)
-  status=$?
-  if (( status != 100 )) || ! grep -Eq "$lockError" <<< "$errors"; then
-    [[ -z $errors ]] || printf '%s\n' "$errors" >&2
-    exit "$status"
-  fi
-  if [[ $1 == update ]]; then
-    waitForLock '^/var/lib/apt/lists/lock$'
-  else
-    waitForLock '^(/var/lib/dpkg/lock(-frontend)?|/var/cache/apt/archives/lock)$'
-  fi
-done 3>&1
