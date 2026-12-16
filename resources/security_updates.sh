@@ -14,15 +14,22 @@ policy="$work/policy"
 previous="$work/previous"
 auto_config=/etc/apt/apt.conf.d/20auto-upgrades
 first_install=false
+had_auto_config=false
 rollback=false
+
+installed_during_attempt() {
+    $first_install || return 1
+    # Une installation partielle peut aussi laisser un nouveau 20auto-upgrades.
+    command -v unattended-upgrade >/dev/null || { ! $had_auto_config && [ -f "$auto_config" ]; }
+}
 
 cleanup() {
     if $rollback; then
-        if [ -e "$previous" ] || [ -L "$previous" ]; then
-            mv -f "$previous" "$target"
-        elif $first_install && [ -f "$auto_config" ]; then
-            # Le paquet a créé 20auto-upgrades. Ne pas activer les mises à jour par accident.
+        if installed_during_attempt; then
+            # Sans le paquet, les règles de l'image étaient jusque-là sans effet.
             write_config 0
+        elif [ -e "$previous" ] || [ -L "$previous" ]; then
+            mv -f "$previous" "$target"
         else
             rm -f "$target"
         fi
@@ -60,16 +67,16 @@ fi
 # En cas d'échec, rétablir la surcharge précédente ou laisser la configuration locale s'appliquer.
 if [ -e "$target" ] || [ -L "$target" ]; then
     cp -a "$target" "$previous"
-elif [ ! -e "$auto_config" ] && ! command -v unattended-upgrade >/dev/null; then
-    # Une image peut déjà avoir activé les mises à jour dans un autre fichier.
-    initial=$(apt-config shell upgrade APT::Periodic::Unattended-Upgrade)
-    if [ -z "$initial" ] || [ "$initial" = "upgrade='0'" ]; then
-        first_install=true
+fi
+if ! command -v unattended-upgrade >/dev/null; then
+    first_install=true
+    if [ -e "$auto_config" ]; then
+        had_auto_config=true
     fi
 fi
 rollback=true
 
-if ! command -v unattended-upgrade >/dev/null || [ ! -x /usr/sbin/needrestart ]; then
+if $first_install || [ ! -x /usr/sbin/needrestart ]; then
     write_config 0
     DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=60 \
         -y --no-remove --no-install-recommends --no-upgrade install unattended-upgrades needrestart
