@@ -429,12 +429,12 @@ try {
 	}
 
 	if (init('action') == 'securityUpdates') {
-		$operation = $_POST['operation'] ?? 'status';
+		$operation = init('operation', 'status');
 		if ($operation === 'status') {
 			ajax::success(securityUpdates::status());
 		}
 		unautorizedInDemo();
-		securityUpdates::configure($operation, $_POST['confirmed'] ?? '');
+		securityUpdates::configure($operation, init('confirmed'));
 		ajax::success(array('supported' => true, 'busy' => true));
 	}
 
