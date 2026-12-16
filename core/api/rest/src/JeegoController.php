@@ -15,6 +15,7 @@ final class JeegoController
     private const SECTIONS = [
         'hostname' => '/host/hostname',
         'time' => '/host/time',
+        'unattended-upgrades' => '/host/unattended-upgrades',
         'network' => '/network/status',
         'network-pending' => '/network/pending',
         'cellular' => '/cellular/status',
@@ -26,6 +27,7 @@ final class JeegoController
         'time' => ['/host/time', ['timezone', 'servers'], 'host-time-configure'],
         'time-setup' => ['/host/time/setup', [], 'host-time-setup'],
         'time-sync' => ['/host/time/sync', [], 'host-time-sync'],
+        'unattended-upgrades' => ['/host/unattended-upgrades', ['enabled'], 'host-unattended-upgrades'],
         'network-apply' => ['/network/apply', ['interface', 'mode', 'address', 'mask', 'gateway', 'dns', 'action', 'ssid', 'password', 'security', 'reservations'], 'network-change'],
         'network-internet-check' => ['/network/internet-check', ['enabled'], 'network-internet-check'],
         'network-confirm' => ['/network/confirm', ['id'], null],
@@ -356,6 +358,9 @@ final class JeegoController
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         if (array_diff(array_keys($body), $fields) !== []) {
             throw new ApiError(422, 'validation_error', 'Le corps contient des champs non autorisés pour cette action.');
+        }
+        if ($action === 'unattended-upgrades' && !is_bool($body['enabled'] ?? null)) {
+            throw ApiError::field(422, 'validation_error', 'enabled', 'Indiquez un booléen pour activer ou désactiver les mises à jour automatiques.');
         }
         if ($action === 'network-confirm') {
             // Apache supplies the local socket address. Host and forwarded headers are client input.

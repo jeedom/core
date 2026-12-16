@@ -479,11 +479,16 @@ paths:
         Réservé aux administrateurs. Le résultat conserve les champs publics du
         relevé Jeego sélectionné. `network-pending` renvoie `{"pending": null}`
         au repos et la transaction publique en cours pendant un changement.
+        `unattended-upgrades` indique si les mises à jour de sécurité Debian
+        sont activées (`enabled`), opérationnelles (`active`) et modifiables
+        (`editable`). `last_run` est la date de la dernière exécution réussie
+        au format RFC 3339. `updated` est le nombre de paquets mis à jour lors
+        de cette exécution, zéro compris. Les valeurs inconnues sont omises.
       parameters:
         - name: section
           in: path
           required: true
-          schema: { type: string, enum: [hostname, time, network, network-pending, cellular] }
+          schema: { type: string, enum: [hostname, time, unattended-upgrades, network, network-pending, cellular] }
         - name: zones
           in: query
           description: Inclure la liste des fuseaux avec la section time.
@@ -557,6 +562,9 @@ paths:
       description: |
         Réservé aux administrateurs. Le corps dépend de l’action.
         `hostname` accepte `hostname`. `time` accepte `timezone` et `servers`.
+        `unattended-upgrades` attend le booléen `enabled` et lance la tâche
+        `host-unattended-upgrades` pour activer ou désactiver les mises à jour
+        automatiques de sécurité Debian.
         `network-internet-check` attend le booléen `enabled`. Sans sondes
         Internet, la 4G configurée prend le relais en l’absence de route
         Ethernet ou Wi-Fi client.
@@ -575,7 +583,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [hostname, time, time-setup, time-sync, network-apply, network-internet-check, network-confirm, network-cancel, network-setup, network-setup-cancel, wifi-scan, hotspot-install, cellular-configure, cellular-install, cellular-power, cellular-disable]
+            enum: [hostname, time, time-setup, time-sync, unattended-upgrades, network-apply, network-internet-check, network-confirm, network-cancel, network-setup, network-setup-cancel, wifi-scan, hotspot-install, cellular-configure, cellular-install, cellular-power, cellular-disable]
       requestBody:
         required: true
         content:
