@@ -20,6 +20,9 @@
 
 class system {
 
+	private const APT_DAILY_LOCK = '/var/lib/apt/daily_lock';
+	private const APT_WAIT = 600;
+
 	private static $_hasExec = array();
 	private static $_os_version = null;
 	private static $_installPackage = array();
@@ -486,6 +489,10 @@ class system {
 		if (!$_fix) {
 			return $return;
 		}
+		// Les scripts de pré/post-installation peuvent eux aussi utiliser APT.
+		if ($_foreground && is_dir('/var/lib/apt')) {
+			$aptLock = self::lockApt();
+		}
 		$count = 0;
 
 		$logName = $_plugin != '' ? $_plugin : 'packages';
@@ -493,12 +500,7 @@ class system {
 
 		$cmd = $debug ? "set -x\n" : '';
 		$cmd .= "echo '*******************Begin of package installation******************'\n";
-		$progress_file_arg = '/tmp/jeedom_install_in_progress';
-		if ($_plugin != '') {
-			$progress_file_arg .= "_$_plugin";
-		}
-		$progress_file_arg = escapeshellarg($progress_file_arg);
-		$cmd .= "touch $progress_file_arg\n";
+		$progress_file_arg = escapeshellarg(self::packageProgressFile($_plugin));
 		$count++;
 		$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 		if ($_foreground) {
@@ -535,20 +537,12 @@ class system {
 				$first_type[$info['type']] = false;
 				switch ($info['type']) {
 					case 'apt':
+						$prepare = self::getCmdSudo() . "dpkg --configure -a --force-confdef 2>&1\n";
+						$prepare .= self::getCmdSudo() . "apt-get update 2>&1\n";
 						if ($_foreground) {
-							echo shell_exec(self::getCmdSudo() . " killall apt apt-get unattended-upgr 2>&1");
-							echo shell_exec(self::getCmdSudo() . " rm /var/lib/apt/lists/lock 2>&1");
-							echo shell_exec(self::getCmdSudo() . " rm /var/cache/apt/archives/lock 2>&1");
-							echo shell_exec(self::getCmdSudo() . " rm /var/lib/dpkg/lock* 2>&1");
-							echo shell_exec(self::getCmdSudo() . " sudo dpkg --configure -a --force-confdef 2>&1");
-							echo shell_exec(self::getCmdSudo() . " apt-get update 2>&1");
+							echo shell_exec($prepare);
 						} else {
-							$cmd .= self::getCmdSudo() . " killall apt apt-get unattended-upgr\n";
-							$cmd .= self::getCmdSudo() . " rm /var/lib/apt/lists/lock\n";
-							$cmd .= self::getCmdSudo() . " rm /var/cache/apt/archives/lock\n";
-							$cmd .= self::getCmdSudo() . " rm /var/lib/dpkg/lock*\n";
-							$cmd .= self::getCmdSudo() . " sudo dpkg --configure -a --force-confdef\n";
-							$cmd .= self::getCmdSudo() . " apt-get update\n";
+							$cmd .= $prepare;
 							$count++;
 							$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 						}
@@ -657,26 +651,52 @@ class system {
 				$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 			}
 		}
+		if (isset($aptLock)) {
+			fclose($aptLock);
+		}
 		if ($_foreground || !$has_something_todo) {
 			return;
 		}
-		$cmd .= "rm $progress_file_arg\n";
 		$cmd .= "echo '*******************End of package installation******************'\n";
-		if (file_exists('/tmp/jeedom_fix_package')) {
-			shell_exec(system::getCmdSudo() . ' rm /tmp/jeedom_fix_package');
-		}
-		file_put_contents('/tmp/jeedom_fix_package', $cmd);
-		self::launchScriptPackage($_plugin, $_force);
+		self::launchScriptPackage($_plugin, $_force, $cmd);
 	}
 
-	public static function installPackageInProgress(string $_plugin = ''): bool {
+	private static function lockApt() {
+		// Au premier démarrage, apt.systemd.daily n'a pas encore créé son verrou.
+		if (!file_exists(self::APT_DAILY_LOCK)) {
+			exec(self::getCmdSudo() . 'touch ' . self::APT_DAILY_LOCK);
+		}
+		// Le mode 'e' évite de transmettre le verrou aux processus lancés par Jeedom.
+		$lock = @fopen(self::APT_DAILY_LOCK, 're');
+		if (!$lock) {
+			throw new Exception('Impossible d’ouvrir le verrou APT.');
+		}
+		$deadline = hrtime(true) + self::APT_WAIT * 1000000000;
+		while (!flock($lock, LOCK_EX | LOCK_NB, $wouldBlock)) {
+			if (!$wouldBlock || hrtime(true) >= $deadline) {
+				throw new Exception('Impossible de prendre le verrou APT. Relancez l’installation plus tard.');
+			}
+			sleep(1);
+		}
+		return $lock;
+	}
+
+	private static function packageProgressFile(string $_plugin): string {
+		return '/tmp/jeedom_install_in_progress' . ($_plugin != '' ? '_' . $_plugin : '');
+	}
+
+	public static function installPackageInProgress(string $_plugin = '', bool $_waitForApt = false): bool {
 		if (count(self::ps('dpkg ')) > 0 || count(self::ps('apt-get ')) > 0) {
-			return true;
+			// Une commande APT manuelle ne prend pas daily_lock. Conserver le refus dans ce cas.
+			if (!$_waitForApt || !file_exists(self::APT_DAILY_LOCK)) {
+				return true;
+			}
+			exec(self::getCmdSudo() . 'flock -n -E 75 ' . self::APT_DAILY_LOCK . ' true', $output, $status);
+			if ($status !== 75) {
+				return true;
+			}
 		}
-		$progress_file = '/tmp/jeedom_install_in_progress';
-		if ($_plugin != '') {
-			$progress_file .= "_$_plugin";
-		}
+		$progress_file = self::packageProgressFile($_plugin);
 		if (file_exists($progress_file)) {
 			$mtime = filemtime($progress_file);
 			if ($mtime > strtotime('now')) {
@@ -695,11 +715,10 @@ class system {
 		return false;
 	}
 
-	public static function launchScriptPackage(string $_plugin = '', bool $_force = false) {
-		if (!$_force && self::installPackageInProgress($_plugin)) {
+	public static function launchScriptPackage(string $_plugin = '', bool $_force = false, string $_script = '') {
+		if (!$_force && self::installPackageInProgress($_plugin, true)) {
 			throw new \Exception(__('Installation de package impossible car il y a déjà une installation en cours', __FILE__));
 		}
-		shell_exec(system::getCmdSudo() . ' chmod +x /tmp/jeedom_fix_package');
 		if (class_exists('log')) {
 			if ($_plugin != '') {
 				$log = log::getPathToLog($_plugin . '_packages');
@@ -711,14 +730,44 @@ class system {
 		} else {
 			$log = '/tmp/jeedom_fix_package_log';
 		}
+		// Une seconde demande ne doit pas écraser le script en attente du verrou.
+		$script = '/tmp/jeedom_fix_package';
+		if ($_script !== '') {
+			$script = tempnam('/tmp', 'jeedom_fix_package_');
+			if (!$script) {
+				throw new Exception(__('Impossible de préparer le script d’installation.', __FILE__));
+			}
+			if (file_put_contents($script, $_script) !== strlen($_script)) {
+				unlink($script);
+				throw new Exception(__('Impossible d’écrire le script d’installation.', __FILE__));
+			}
+		}
+		$command = '/bin/bash ' . escapeshellarg($script);
+		if (is_dir('/var/lib/apt')) {
+			// Prendre le verrou à l'exécution, même avec at. Les démons ne doivent pas en hériter.
+			$command = 'flock -o -w ' . self::APT_WAIT . ' -E 75 ' . self::APT_DAILY_LOCK . ' ' . $command;
+			$command .= '; status=$?; if [ "$status" = 75 ]; then echo "APT occupé après 10 minutes. Relancez l’installation plus tard."; fi; exit "$status"';
+		}
+		if ($_script !== '') {
+			// Signaler l'installation dès l'attente et nettoyer aussi en cas de dépassement du délai.
+			$progress = escapeshellarg(self::packageProgressFile($_plugin));
+			$cleanup = 'rm -f -- ' . escapeshellarg($script) . ' ' . $progress;
+			$command = 'trap ' . escapeshellarg($cleanup) . ' EXIT; echo 0 > ' . $progress . '; ' . $command;
+		}
+		$command = '( ' . $command . ' ) >> ' . escapeshellarg($log) . ' 2>&1';
 		if (!self::checkHasExec('at')) {
-			exec(system::getCmdSudo() . '/bin/bash /tmp/jeedom_fix_package >> ' . escapeshellarg($log) . ' 2>&1 &');
+			exec(self::getCmdSudo() . '/bin/bash -c ' . escapeshellarg($command) . ' >/dev/null 2>&1 &');
 		} else {
 			if (!file_exists($log)) {
 				touch($log);
 			}
-			$atCommand = '/bin/bash /tmp/jeedom_fix_package >> ' . escapeshellarg($log) . ' 2>&1';
-			exec('printf "%s\\n" ' . escapeshellarg($atCommand) . ' | ' . system::getCmdSudo() . 'at now');
+			exec('printf "%s\\n" ' . escapeshellarg($command) . ' | ' . self::getCmdSudo() . 'at now', $output, $status);
+			if ($status !== 0) {
+				if ($_script !== '') {
+					unlink($script);
+				}
+				throw new Exception(__('Impossible de planifier l’installation des dépendances.', __FILE__));
+			}
 		}
 	}
 

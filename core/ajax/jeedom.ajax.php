@@ -315,11 +315,7 @@ try {
 			$cmd .= system::getCmdSudo() . " apt-get update\n";
 			$package = explode('::', init('package'));
 			$cmd .= system::installPackage($package[0], $package[1], $package[3], $package[2]) . "\n";
-			if (file_exists('/tmp/jeedom_fix_package')) {
-				shell_exec(system::getCmdSudo() . ' rm /tmp/jeedom_fix_package');
-			}
-			file_put_contents('/tmp/jeedom_fix_package', $cmd);
-			system::launchScriptPackage();
+			system::launchScriptPackage('', false, $cmd);
 		} else {
 			$packages = json_decode(file_get_contents(__DIR__ . '/../../install/packages.json'), true);
 			system::checkAndInstall($packages, true);
