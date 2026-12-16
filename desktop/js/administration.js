@@ -98,6 +98,7 @@ if (!jeeFrontEnd.administration) {
       field('run').classList.toggle('text-danger', data.runLate)
       field('late').classList.toggle('hidden', !data.listsLate && !data.runLate)
       field('reboot').classList.toggle('hidden', !data.reboot)
+      field('reboot-recommended').classList.toggle('hidden', !data.rebootRecommended)
       if ((operation === 'enable' && (!data.active || !data.managed)) || (operation === 'disable' && data.enabled)) {
         jeedomUtils.showAlert({ message: '{{Échec de la configuration. Vérifiez la présence du dépôt Debian Security et consultez le journal système de jeedom-security-updates.service.}}', level: 'danger' })
       }

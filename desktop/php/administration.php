@@ -2233,7 +2233,14 @@ $productName = config::byKey('product_name');
 										<div>{{Dernier passage automatique réussi}} · <strong data-run></strong></div>
 										<div>{{Paquets installés ou mis à jour le jour du dernier passage, jusqu’à cette heure}} · <strong data-count></strong></div>
 										<div class="text-warning hidden" data-late>{{Au moins 7 jours sans actualisation des dépôts ou sans passage réussi.}}</div>
-										<div class="text-warning hidden" data-reboot>{{Redémarrez la box complète pour appliquer toutes les mises à jour.}}</div>
+										<div class="hidden" data-reboot>
+											<i class="fas fa-exclamation-circle danger" aria-hidden="true"></i>
+											<strong>{{Redémarrage de la box nécessaire.}}</strong> {{Redémarrer Jeedom seul ne suffit pas.}}
+										</div>
+										<div class="hidden" data-reboot-recommended>
+											<i class="fas fa-exclamation-triangle warning" aria-hidden="true"></i>
+											<strong>{{Redémarrage de la box recommandé.}}</strong> {{Certains services utilisent encore d’anciennes versions de bibliothèques.}}
+										</div>
 									</div>
 								</fieldset>
 							</div>

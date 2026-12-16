@@ -107,6 +107,7 @@ class securityUpdates {
 				&& is_executable('/usr/bin/unattended-upgrade') && self::timersActive();
 			$status['packages'] = self::packageCount($lastRun);
 			$status['reboot'] = $enabled && (is_file('/run/reboot-required') || !empty(message::byPluginLogicalId('core', 'securityReboot')));
+			$status['rebootRecommended'] = $enabled && !$status['reboot'] && !empty(message::byPluginLogicalId('core', 'securityServicesRestart'));
 		}
 		return $status;
 	}
@@ -150,20 +151,19 @@ AWK;
 		self::alert('securityUpdatesLate', $status['listsLate'] || $status['runLate'],
 			__('Depuis au moins 7 jours, Debian n’a pas réussi à actualiser ses dépôts ou à vérifier les mises à jour automatiques. Consultez la configuration de Jeedom, onglet OS/DB.', __FILE__));
 
-		$reboot = $status['enabled'] && is_file('/run/reboot-required');
-		if ($status['enabled'] && !$reboot && is_executable('/usr/sbin/needrestart')) {
+		if ($status['enabled'] && !is_file('/run/reboot-required') && is_executable('/usr/sbin/needrestart')) {
 			utils::executeAsync(__CLASS__, 'checkReboot');
 			return;
 		}
-		self::rebootAlert($reboot);
+		self::rebootAlerts($status['enabled']);
 	}
 
 	public static function checkReboot(): void {
 		if (!self::supported()) {
 			return;
 		}
-		// Seuls le noyau et le microcode justifient un redémarrage complet.
-		exec(system::getCmdSudo() . '/usr/bin/timeout 60 /usr/sbin/needrestart -b -k -w 2>/dev/null', $output, $code);
+		// Le mode batch vérifie aussi les bibliothèques sans relancer les services.
+		exec(system::getCmdSudo() . '/usr/bin/timeout 60 /usr/sbin/needrestart -b 2>/dev/null', $output, $code);
 		if ($code !== 0) {
 			log::add('jeedom', 'debug', 'needrestart (' . $code . ')');
 			return;
@@ -173,12 +173,15 @@ AWK;
 		if (!$status['supported'] || !empty($status['busy'])) {
 			return;
 		}
-		$reboot = is_file('/run/reboot-required') || preg_grep('/^NEEDRESTART-(KSTA: [23]|UCSTA: 2)$/', $output);
-		self::rebootAlert($status['enabled'] && $reboot);
+		self::rebootAlerts($status['enabled'], $output);
 	}
 
-	private static function rebootAlert(bool $_reboot): void {
-		self::alert('securityReboot', $_reboot,
+	private static function rebootAlerts(bool $_enabled, array $_output = array()): void {
+		$reboot = $_enabled && (is_file('/run/reboot-required') || preg_grep('/^NEEDRESTART-(KSTA: [23]|UCSTA: 2)$/', $_output));
+		$services = $_enabled && !$reboot && preg_grep('/^NEEDRESTART-SVC:\s+\S/', $_output);
+		self::alert('securityReboot', $reboot,
 			__('Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.', __FILE__));
+		self::alert('securityServicesRestart', $services,
+			__('Certains services utilisent encore d’anciennes versions de bibliothèques. Un redémarrage de la box est recommandé pour appliquer les mises à jour.', __FILE__));
 	}
 }
