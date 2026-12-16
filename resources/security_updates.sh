@@ -10,14 +10,34 @@ esac
 
 work=$(mktemp -d "$(dirname "$target")/.jeedom-security.XXXXXX")
 tmp="$work/policy"
-trap 'rm -f "$tmp" && rmdir "$work"' EXIT
+previous="$work/previous"
+auto_config=/etc/apt/apt.conf.d/20auto-upgrades
+first_install=false
+rollback=false
+
+cleanup() {
+    if $rollback; then
+        if [ -e "$previous" ] || [ -L "$previous" ]; then
+            mv -f "$previous" "$target"
+        elif $first_install && [ -f "$auto_config" ]; then
+            # Le paquet a créé 20auto-upgrades. Ne pas activer les mises à jour par accident.
+            disable_upgrades
+        else
+            rm -f "$target"
+        fi
+    fi
+    rm -f "$tmp" "$previous"
+    rmdir "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
 write_config() {
     chmod 0644 "$tmp"
     mv -f "$tmp" "$target"
 }
 
 # Ne pas arrêter les timers partagés ni supprimer les fichiers de l'administrateur.
-# L'installation du paquet peut elle-même activer les mises à jour dans 20auto-upgrades.
 disable_upgrades() {
     cat > "$tmp" <<'EOF'
 APT::Periodic::Unattended-Upgrade "0";
@@ -37,6 +57,19 @@ if ! LC_ALL=C apt-cache policy | grep -E "release .*o=Debian,.*n=$VERSION_CODENA
     echo "Aucun dépôt Debian-Security pour $VERSION_CODENAME dans les index APT." >&2
     exit 1
 fi
+
+# En cas d'échec, rétablir la surcharge précédente ou laisser la configuration locale s'appliquer.
+if [ -e "$target" ] || [ -L "$target" ]; then
+    cp -a "$target" "$previous"
+elif [ ! -e "$auto_config" ] && ! command -v unattended-upgrade >/dev/null; then
+    # Une image peut déjà avoir activé les mises à jour dans un autre fichier.
+    initial=$(apt-config shell upgrade APT::Periodic::Unattended-Upgrade)
+    if [ -z "$initial" ] || [ "$initial" = "upgrade='0'" ]; then
+        first_install=true
+    fi
+fi
+rollback=true
+
 if ! command -v unattended-upgrade >/dev/null || [ ! -x /usr/sbin/needrestart ]; then
     disable_upgrades
     DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=60 \
@@ -59,18 +92,17 @@ Unattended-Upgrade::Origins-Pattern {
 };
 Unattended-Upgrade::Automatic-Reboot "false";
 Unattended-Upgrade::InstallOnShutdown "false";
-Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";
 Unattended-Upgrade::Remove-New-Unused-Dependencies "false";
 Unattended-Upgrade::Remove-Unused-Dependencies "false";
 EOF
 
-# Les box à noyau spécifique conservent leurs exclusions. Sur une installation
-# Debian standard, le noyau reste éligible aux correctifs de sécurité.
+# Seules les box à noyau spécifique imposent de conserver les anciens noyaux.
 if grep -Eiq '^(atlas|luna|smart)$' /etc/jeedom_board 2>/dev/null ||
     [ -f /etc/update-motd.d/10-armbian-header-jeedomatlas ] ||
     [ -x /usr/libexec/luna-control ] ||
     [ -f /media/boot/multiboot/meson64_odroidc2.dtb.linux ]; then
     cat >> "$tmp" <<'EOF'
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "false";
 Unattended-Upgrade::Package-Blacklist {
     "^linux-image-";
     "^linux-headers-";
@@ -93,3 +125,4 @@ fi
 systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
 sed 's/^APT::Periodic::Unattended-Upgrade "0";$/APT::Periodic::Unattended-Upgrade "1";/' "$target" > "$tmp"
 write_config
+rollback=false

@@ -75,6 +75,7 @@ class securityUpdates {
 			?? self::timestamp('/etc/apt/apt.conf.d/99zz-jeedom-security-upgrades')
 			?? self::timestamp('/etc/apt/apt.conf.d/99jeedom-atlas-security')
 			?? self::timestamp('/etc/apt/apt.conf.d/20auto-upgrades');
+		// Une réactivation laisse les anciens horodatages APT en place.
 		$limit = time() - 7 * 86400;
 		return array(
 			'enabled' => $enabled,
@@ -82,8 +83,8 @@ class securityUpdates {
 			'managed' => is_file(self::POLICY),
 			'lastUpdate' => $lastUpdate,
 			'lastRun' => $lastRun,
-			'listsLate' => $enabled && ($lastUpdate ?? $since ?? PHP_INT_MAX) <= $limit,
-			'runLate' => $enabled && ($lastRun ?? $since ?? PHP_INT_MAX) <= $limit,
+			'listsLate' => $enabled && (max($lastUpdate, $since) ?? PHP_INT_MAX) <= $limit,
+			'runLate' => $enabled && (max($lastRun, $since) ?? PHP_INT_MAX) <= $limit,
 		);
 	}
 
