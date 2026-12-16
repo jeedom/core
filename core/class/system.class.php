@@ -22,6 +22,7 @@ class system {
 
 	private const APT_DAILY_LOCK = '/var/lib/apt/daily_lock';
 	private const APT_WAIT = 600;
+	private const APT_GET = 'apt-get -o DPkg::Lock::Timeout=' . self::APT_WAIT . ' ';
 
 	private static $_hasExec = array();
 	private static $_os_version = null;
@@ -32,7 +33,7 @@ class system {
 		'sles' => array('cmd_check' => ' rpm -qa | grep ', 'cmd_install' => ' zypper in --non-interactive ', 'www-uid' => 'wwwrun', 'www-gid' => 'www', 'type' => 'zypper'),
 		'redhat' => array('cmd_check' => ' rpm -qa | grep ', 'cmd_install' => ' yum install ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'yum'),
 		'fedora' => array('cmd_check' => ' rpm -qa | grep ', 'cmd_install' => ' dnf install ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'dnf'),
-		'debian' => array('cmd_check' => ' dpkg --get-selections | grep -v deinstall | grep ', 'cmd_install' => ' apt-get install -y ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'apt'),
+		'debian' => array('cmd_check' => ' dpkg --get-selections | grep -v deinstall | grep ', 'cmd_install' => ' ' . self::APT_GET . 'install -y ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'apt'),
 	);
 
 	/*     * ***********************Methode static*************************** */
@@ -489,8 +490,15 @@ class system {
 		if (!$_fix) {
 			return $return;
 		}
-		// Les scripts de pré/post-installation peuvent eux aussi utiliser APT.
-		if ($_foreground && is_dir('/var/lib/apt')) {
+		$toInstall = array_filter($return, static function ($info) use ($_force) {
+			return $_force || ($info['status'] != 3 && ($info['status'] == 0 || $info['reinstall']));
+		});
+		$hasWork = !empty($toInstall) || !empty($_packages['pre-install']['script']) || !empty($_packages['post-install']['script']);
+		// En mode direct, conserver l'appel de fin du plugin même sans paquet à installer.
+		if (!$hasWork && (!$_foreground || $_plugin == '')) {
+			return;
+		}
+		if ($_foreground && $hasWork && is_dir('/var/lib/apt')) {
 			$aptLock = self::lockApt();
 		}
 		$count = 0;
@@ -503,44 +511,37 @@ class system {
 		$progress_file_arg = escapeshellarg(self::packageProgressFile($_plugin));
 		$count++;
 		$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
+		$repair = $hasWork ? self::checkInstallationLog($_plugin) : '';
 		if ($_foreground) {
-			if (self::checkInstallationLog($_plugin) != '') {
-				echo shell_exec(self::checkInstallationLog($_plugin) . ' 2>&1');
+			if ($repair != '') {
+				self::runAptPreparation($repair);
 			}
 		} else {
-			$cmd .= self::checkInstallationLog($_plugin);
+			$cmd .= $repair;
 			$count++;
 			$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 		}
-		if (isset($_packages['pre-install'])) {
-			if (isset($_packages['pre-install']['script'])) {
-				$scriptPath = escapeshellarg(__DIR__ . '/../../' . $_packages['pre-install']['script']);
-				if ($_foreground) {
-					echo shell_exec('sudo chmod +x ' . $scriptPath . ' 2>&1');
-					echo shell_exec('sudo ' . $scriptPath . ' 2>&1');
-				} else {
-					$cmd .= "sudo chmod +x " . $scriptPath . "\n";
-					$cmd .= "sudo " . $scriptPath . "\n";
-					$count++;
-					$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-				}
+		if (!empty($_packages['pre-install']['script'])) {
+			$scriptPath = escapeshellarg(__DIR__ . '/../../' . $_packages['pre-install']['script']);
+			if ($_foreground) {
+				echo shell_exec('sudo chmod +x ' . $scriptPath . ' 2>&1');
+				echo shell_exec('sudo ' . $scriptPath . ' 2>&1');
+			} else {
+				$cmd .= "sudo chmod +x " . $scriptPath . "\n";
+				$cmd .= "sudo " . $scriptPath . "\n";
+				$count++;
+				$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 			}
 		}
-		$has_something_todo = false;
 		$first_type = [];
-		foreach ($return as $package => $info) {
-			if ((($info['status'] != 0 && !$info['reinstall']) || $info['status'] == 3) && !$_force) {
-				continue;
-			}
-			$has_something_todo = true;
+		foreach ($toInstall as $info) {
 			if (!isset($first_type[$info['type']])) {
 				$first_type[$info['type']] = false;
 				switch ($info['type']) {
 					case 'apt':
-						$prepare = self::getCmdSudo() . "dpkg --configure -a --force-confdef 2>&1\n";
-						$prepare .= self::getCmdSudo() . "apt-get update 2>&1\n";
+						$prepare = self::getCmdAptWait('configure') . "\n" . self::getCmdAptWait('update') . "\n";
 						if ($_foreground) {
-							echo shell_exec($prepare);
+							self::runAptPreparation($prepare);
 						} else {
 							$cmd .= $prepare;
 							$count++;
@@ -567,12 +568,14 @@ class system {
 								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 							}
 						} else {
+							$prepare = self::getCmdAptWait('update') . "\n";
+							$prepare .= self::getCmdSudo() . self::APT_GET . "install -y python3 python3-pip python3-dev python3-venv\n";
 							if ($_foreground) {
-								echo shell_exec(self::getCmdSudo() . ' apt-get update;' . self::getCmdSudo() . ' apt-get install -y python3 python3-pip python3-dev python3-venv');
+								self::runAptPreparation($prepare);
 								echo shell_exec(self::getCmdSudo() . ' python3 -m venv --upgrade-deps ' . escapeshellarg(self::getPython3VenvDir($_plugin)));
 								echo shell_exec(self::getCmdSudo() . self::getCmdPython3($_plugin) . ' -m pip install --upgrade pip wheel');
 							} else {
-								$cmd .= self::getCmdSudo() . " apt-get update;\n" . self::getCmdSudo() . " apt-get install -y python3 python3-pip python3-dev python3-venv\n";
+								$cmd .= $prepare;
 								$count++;
 								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 								$cmd .= self::getCmdSudo() . 'python3 -m venv --upgrade-deps ' . escapeshellarg(self::getPython3VenvDir($_plugin)) . "\n";
@@ -619,7 +622,7 @@ class system {
 			}
 		}
 		if (isset($_packages['post-install'])) {
-			if (isset($_packages['post-install']['restart_apache']) && $_packages['post-install']['restart_apache'] && $has_something_todo) {
+			if (!empty($_packages['post-install']['restart_apache']) && !empty($toInstall)) {
 				if ($_foreground) {
 					echo shell_exec('sudo systemctl restart apache2 2>&1');
 				} else {
@@ -628,8 +631,7 @@ class system {
 					$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
 				}
 			}
-			if (isset($_packages['post-install']['script'])) {
-				$has_something_todo = true;
+			if (!empty($_packages['post-install']['script'])) {
 				$scriptPath = escapeshellarg(__DIR__ . '/../../' . $_packages['post-install']['script']);
 				if ($_foreground) {
 					echo shell_exec('sudo chmod +x ' . $scriptPath . ' 2>&1');
@@ -654,11 +656,24 @@ class system {
 		if (isset($aptLock)) {
 			fclose($aptLock);
 		}
-		if ($_foreground || !$has_something_todo) {
+		if ($_foreground) {
 			return;
 		}
 		$cmd .= "echo '*******************End of package installation******************'\n";
 		self::launchScriptPackage($_plugin, $_force, $cmd);
+	}
+
+	public static function getCmdAptWait(string $_action): string {
+		// Interrompre la préparation uniquement si le verrou reste occupé.
+		$script = escapeshellarg(__DIR__ . '/../../resources/apt_wait.sh');
+		return self::getCmdSudo() . '/bin/bash ' . $script . ' ' . escapeshellarg($_action) . ' 2>&1 || [ $? -ne 75 ] || exit 75';
+	}
+
+	private static function runAptPreparation(string $_command): void {
+		passthru($_command, $status);
+		if ($status === 75) {
+			throw new Exception('APT occupé après 10 minutes. Relancez l’installation plus tard.');
+		}
 	}
 
 	private static function lockApt() {
@@ -686,15 +701,9 @@ class system {
 	}
 
 	public static function installPackageInProgress(string $_plugin = '', bool $_waitForApt = false): bool {
-		if (count(self::ps('dpkg ')) > 0 || count(self::ps('apt-get ')) > 0) {
-			// Une commande APT manuelle ne prend pas daily_lock. Conserver le refus dans ce cas.
-			if (!$_waitForApt || !file_exists(self::APT_DAILY_LOCK)) {
-				return true;
-			}
-			exec(self::getCmdSudo() . 'flock -n -E 75 ' . self::APT_DAILY_LOCK . ' true', $output, $status);
-			if ($status !== 75) {
-				return true;
-			}
+		// Le lanceur attend les verrous APT à l'exécution. Toujours vérifier les tâches Jeedom.
+		if (!$_waitForApt && (count(self::ps('dpkg ')) > 0 || count(self::ps('apt-get ')) > 0)) {
+			return true;
 		}
 		$progress_file = self::packageProgressFile($_plugin);
 		if (file_exists($progress_file)) {
@@ -777,7 +786,7 @@ class system {
 				if ($_package == 'node' || $_package == 'nodejs' || $_package == 'npm') {
 					return self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_nodejs.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_nodejs.sh';
 				}
-				return self::getCmdSudo() . ' apt-get install -o Dpkg::Options::="--force-confdef" -y ' . escapeshellarg($_package);
+				return self::getCmdSudo() . self::APT_GET . 'install -o Dpkg::Options::="--force-confdef" -y ' . escapeshellarg($_package);
 			case 'pip3':
 				if ($_version != '') {
 					if (preg_match('/[<>]/', $_version)) {
@@ -853,10 +862,10 @@ class system {
 			$fix = '';
 			$data = file_get_contents($log);
 			if (strpos($data, 'dpkg configure -a')) {
-				$fix .= "sudo dpkg --configure -a --force-confdef\n";
+				$fix .= self::getCmdAptWait('configure') . "\n";
 			}
 			if (strpos($data, 'oldstable')) {
-				$fix .= "sudo apt-get --allow-releaseinfo-change\n";
+				$fix .= self::getCmdSudo() . self::APT_GET . "--allow-releaseinfo-change\n";
 			}
 			return $fix;
 		}

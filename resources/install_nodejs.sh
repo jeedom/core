@@ -41,9 +41,29 @@ Pin: origin deb.nodesource.com
 Pin-Priority: 600
 EOL
 
+# Restaurer la configuration APT même si l'attente du verrou expire.
+cleanupNodeApt() {
+  [[ -f /etc/apt/preferences.d/nodesource ]] && sudo rm -f /etc/apt/preferences.d/nodesource &>/dev/null || true
+  if [ -f /etc/apt/sources.list.d/deb-multimedia.list.disabled ]; then
+    echo "Réactivation de la source deb-multimedia qu'on avait désactivé !"
+    sudo mv /etc/apt/sources.list.d/deb-multimedia.list.disabled /etc/apt/sources.list.d/deb-multimedia.list &>/dev/null
+  fi
+}
+trap cleanupNodeApt EXIT
+
+nodeAptGet() {
+  local helper
+  helper="$(dirname "${BASH_SOURCE[0]}")/apt_wait.sh"
+  if [[ $1 == update && -f $helper ]]; then
+    sudo /bin/bash "$helper" update || [ $? -ne 75 ] || exit 75
+  else
+    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"
+  fi
+}
+
 # Mise à jour APT et installation des packages nécessaires
-sudo apt-get update
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y lsb-release build-essential apt-utils git
+nodeAptGet update
+nodeAptGet install -y lsb-release build-essential apt-utils git
 
 # Vérification du système
 arch=`arch`;
@@ -131,8 +151,8 @@ else
     npmPrefix="/usr"
   fi
 
-  sudo DEBIAN_FRONTEND=noninteractive apt-get -y --purge autoremove npm &>/dev/null
-  sudo DEBIAN_FRONTEND=noninteractive apt-get -y --purge autoremove nodejs &>/dev/null
+  nodeAptGet -y --purge autoremove npm &>/dev/null
+  nodeAptGet -y --purge autoremove nodejs &>/dev/null
 
   if [[ $arch == "armv6l" ]]
   then
@@ -157,8 +177,8 @@ else
     curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
     [[ -f /etc/apt/sources.list.d/nodesource.list ]] && sudo rm /etc/apt/sources.list.d/nodesource.list || true
     echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
-    sudo apt-get update
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
+    nodeAptGet update
+    nodeAptGet install -y nodejs
   fi
 
   npm config set prefix ${npmPrefix} &>/dev/null
@@ -181,7 +201,7 @@ fi
 type npm &>/dev/null
 if [ $? -ne 0 ]; then
   # Installation de npm car non présent (par sécu)
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y npm
+  nodeAptGet install -y npm
   sudo npm install -g npm
 fi
 
@@ -237,15 +257,6 @@ else
     fi
   fi
 fi
-fi
-
-# on nettoie la priorité nodesource
-[[ -f /etc/apt/preferences.d/nodesource ]] && sudo rm -f /etc/apt/preferences.d/nodesource &>/dev/null || true
-
-# on remet deb-multimedia si on l'a désactivé avant
-if [ -f /etc/apt/sources.list.d/deb-multimedia.list.disabled ]; then
-  echo "Réactivation de la source deb-multimedia qu'on avait désactivé !"
-  sudo mv /etc/apt/sources.list.d/deb-multimedia.list.disabled /etc/apt/sources.list.d/deb-multimedia.list &>/dev/null
 fi
 
 # on remet le repo.jeedom si on l'a désactivé avant + refresh de la clé
