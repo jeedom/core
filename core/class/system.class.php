@@ -676,6 +676,48 @@ class system {
 		return $path;
 	}
 
+	public static function canRepairApt(): bool {
+		return is_dir('/var/lib/apt') && jeedom::isCapable('sudo');
+	}
+
+	public static function repairApt(int $_userId, string $_confirmation = ''): array {
+		if (!self::canRepairApt()) {
+			throw new Exception(__('Déblocage APT indisponible sur ce système.', __FILE__));
+		}
+		$command = 'sudo -n /bin/bash ' . escapeshellarg(__DIR__ . '/../../install/repair_apt.sh');
+		$key = 'aptRepair::' . $_userId;
+		// Le navigateur confirme le diagnostic. Il ne choisit jamais le processus à arrêter.
+		if ($_confirmation === '') {
+			exec($command . ' --check', $output, $status);
+		} else {
+			$request = cache::byKey($key)->getValue([]);
+			if (!isset($request['token'], $request['target']) || !hash_equals($request['token'], $_confirmation)) {
+				throw new Exception(__('Confirmation expirée. Relancez le diagnostic APT.', __FILE__));
+			}
+			cache::delete($key);
+			$log = escapeshellarg(log::getPathToLog('apt_repair'));
+			exec($command . ' --start ' . escapeshellarg($request['target']) . ' >> ' . $log . ' 2>&1', $output, $status);
+		}
+		if ($status !== 0) {
+			$errors = [
+				10 => __('dpkg est actif ou le détenteur du verrou ne peut pas être identifié avec certitude. Réessayez plus tard.', __FILE__),
+				11 => __('Le verrou quotidien est occupé sans processus APT identifiable. Réessayez plus tard.', __FILE__),
+				12 => __('Un déblocage est déjà en cours. Consultez le log apt_repair.', __FILE__),
+				13 => __('La situation a changé. Relancez le diagnostic APT.', __FILE__),
+			];
+			throw new Exception($errors[$status] ?? __('Impossible de lancer le dépannage APT.', __FILE__));
+		}
+		if ($_confirmation !== '') {
+			return [];
+		}
+		if (!preg_match('/^((idle|apt|apt-get|unattended-upgrade):[0-9]+:[0-9]+) ([0-9]+)$/D', $output[0] ?? '', $matches)) {
+			throw new Exception(__('Diagnostic APT illisible.', __FILE__));
+		}
+		$token = bin2hex(random_bytes(16));
+		cache::set($key, ['token' => $token, 'target' => $matches[1]], 120);
+		return ['process' => $matches[2], 'duration' => (int) $matches[3], 'confirmation' => $token];
+	}
+
 	private static function packageLog(string $_plugin, bool $_clear = false): string {
 		if (!class_exists('log')) {
 			return '/tmp/jeedom_fix_package_log';

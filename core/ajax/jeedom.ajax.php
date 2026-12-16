@@ -307,6 +307,11 @@ try {
 		ajax::success();
 	}
 
+	if (init('action') == 'systemRepairApt') {
+		unautorizedInDemo();
+		ajax::success(system::repairApt($_SESSION['user']->getId(), $_POST['confirmation'] ?? ''));
+	}
+
 	if (init('action') == 'systemCorrectPackage') {
 		unautorizedInDemo();
 		if (init('package') != 'all') {
