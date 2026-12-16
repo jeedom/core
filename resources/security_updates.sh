@@ -16,6 +16,8 @@ auto_config=/etc/apt/apt.conf.d/20auto-upgrades
 first_install=false
 had_auto_config=false
 rollback=false
+stop_on_failure=
+disable_on_failure=
 
 installed_during_attempt() {
     $first_install || return 1
@@ -25,6 +27,13 @@ installed_during_attempt() {
 
 cleanup() {
     if $rollback; then
+        # Rétablir les timers avant de remettre en service l'ancienne politique APT.
+        for timer in $stop_on_failure; do
+            systemctl stop "$timer" || true
+        done
+        for timer in $disable_on_failure; do
+            systemctl disable "$timer" || true
+        done
         if installed_during_attempt; then
             # Sans le paquet, les règles de l'image étaient jusque-là sans effet.
             write_config 0
@@ -49,6 +58,20 @@ write_config() {
     fi
     chmod 0644 "$tmp"
     mv -f "$tmp" "$target"
+}
+
+enable_timers() {
+    # L’état actuel et l’activation au démarrage sont indépendants.
+    for timer in "$@"; do
+        states=$(systemctl show --property=ActiveState,UnitFileState "$timer")
+        case "$states" in
+            *ActiveState=inactive*|*ActiveState=failed*) stop_on_failure="$stop_on_failure $timer" ;;
+        esac
+        case "$states" in
+            *UnitFileState=disabled*) disable_on_failure="$disable_on_failure $timer" ;;
+        esac
+    done
+    systemctl enable --now "$@"
 }
 
 if [ "$1" = disable ]; then
@@ -126,6 +149,6 @@ if [ -z "$expected" ] || [ "$origins" != "$expected" ] || [ "$(apt-config shell 
     echo "Les réglages APT locaux sont incompatibles avec la politique de sécurité Jeedom." >&2
     exit 1
 fi
-systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
+enable_timers apt-daily.timer apt-daily-upgrade.timer
 write_config 1 "$policy"
 rollback=false

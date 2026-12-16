@@ -21,7 +21,8 @@ class securityUpdates {
 	private const UNIT = 'jeedom-security-updates.service';
 
 	public static function supported(): bool {
-		if (jeedom::getHardwareName() === 'docker') {
+		// Le type de matériel enregistré peut dater d’une installation native.
+		if (jeedom::getHardwareName() === 'docker' || is_file('/.dockerenv') || is_file('/.dockerinit')) {
 			return false;
 		}
 		if (!is_dir('/run/systemd/system') || is_file('/run/.containerenv') || is_file('/run/systemd/container')) {
