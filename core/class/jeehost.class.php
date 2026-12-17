@@ -1,13 +1,13 @@
 <?php
 
-class jeego {
-	private const HARDWARE_CONFIG = 'jeego::hardware';
+class jeehost {
+	private const HARDWARE_CONFIG = 'jeehost::hardware';
 	/** Clé de cache d'un échec récent de /info : évite un appel HTTP (2 s) à chaque lecture. */
-	private const HARDWARE_FAILURE_CACHE = 'jeego::hardware::failure';
+	private const HARDWARE_FAILURE_CACHE = 'jeehost::hardware::failure';
 	private const HARDWARE_FAILURE_LIFETIME = 60;
 
 	public static function isDetected(): bool {
-		return (string) getenv('JEEGO_API_URL') !== '' || (string) getenv('JEEGO_API_KEY') !== '';
+		return (string) getenv('JEEHOST_API_URL') !== '' || (string) getenv('JEEHOST_API_KEY') !== '';
 	}
 
 	public static function getHardwareName(): string {
@@ -80,7 +80,7 @@ class jeego {
 	}
 
 	private static function openHardwareLock() {
-		$path = jeedom::getTmpFolder() . '/jeego-hardware.lock';
+		$path = jeedom::getTmpFolder() . '/jeehost-hardware.lock';
 		// Restore and consistency can create the lock as root before the web worker uses it.
 		$lock = @fopen($path, 'r');
 		return $lock !== false ? $lock : @fopen($path, 'c');
@@ -136,15 +136,15 @@ class jeego {
 	}
 
 	private static function credentials(): array {
-		$url = rtrim((string) getenv('JEEGO_API_URL'), '/');
-		$key = (string) getenv('JEEGO_API_KEY');
+		$url = rtrim((string) getenv('JEEHOST_API_URL'), '/');
+		$key = (string) getenv('JEEHOST_API_KEY');
 		$parts = parse_url($url) ?: array();
 		$localApi = ($parts['scheme'] ?? '') === 'http'
 			&& in_array($parts['host'] ?? '', array('127.0.0.1', '[::1]'), true)
 			&& ($parts['path'] ?? '') === '/api/v1';
 
 		if (!$localApi || $key === '') {
-			throw new Exception(__('Configuration de l’API locale Jeego absente ou invalide', __FILE__));
+			throw new Exception(__('Configuration de l’API locale Jeehost absente ou invalide', __FILE__));
 		}
 		return array('url' => $url, 'key' => $key);
 	}
@@ -153,7 +153,7 @@ class jeego {
 		list($code, $response) = self::exchange($path, $body, $timeout);
 		$result = is_string($response) ? json_decode($response, true) : null;
 		if ($code < 200 || $code >= 300 || !is_array($result)) {
-			throw new Exception(__('API locale Jeego indisponible ou requête refusée', __FILE__) . ' (HTTP ' . $code . ')', $code);
+			throw new Exception(__('API locale Jeehost indisponible ou requête refusée', __FILE__) . ' (HTTP ' . $code . ')', $code);
 		}
 		return $result;
 	}
@@ -182,7 +182,7 @@ class jeego {
 
 	private static function exchange(string $path, ?array $body, int $timeout, array $options = array()): array {
 		if ($timeout < 1 || $path === '' || $path[0] !== '/') {
-			throw new InvalidArgumentException(__('Requête API Jeego invalide', __FILE__));
+			throw new InvalidArgumentException(__('Requête API Jeehost invalide', __FILE__));
 		}
 		$credentials = self::credentials();
 		$http = new com_http($credentials['url'] . $path);
@@ -202,7 +202,7 @@ class jeego {
 
 	private static function identifier(string $value): string {
 		if (!preg_match('/^[a-z][a-z0-9-]{0,31}$/D', $value)) {
-			throw new InvalidArgumentException(__('Identifiant de service ou d’action Jeego invalide', __FILE__));
+			throw new InvalidArgumentException(__('Identifiant de service ou d’action Jeehost invalide', __FILE__));
 		}
 		return $value;
 	}
@@ -216,30 +216,30 @@ class jeego {
 			throw new InvalidArgumentException(__('Identifiant de plugin invalide', __FILE__));
 		}
 		$service = self::identifier($service);
-		$path = dirname(__DIR__, 2) . '/plugins/' . $plugin . '/plugin_info/jeego-' . $service . '.json';
+		$path = dirname(__DIR__, 2) . '/plugins/' . $plugin . '/plugin_info/jeehost-' . $service . '.json';
 		return self::registerServiceDefinition($service, $path, array('plugin' => $plugin)) !== null;
 	}
 
 	public static function registerCoreService(string $service): ?string {
 		$service = self::identifier($service);
-		return self::registerServiceDefinition($service, __DIR__ . '/../config/jeego-' . $service . '.json', array('owner' => 'core'));
+		return self::registerServiceDefinition($service, __DIR__ . '/../config/jeehost-' . $service . '.json', array('owner' => 'core'));
 	}
 
 	private static function registerServiceDefinition(string $service, string $path, array $owner): ?string {
 		$contents = is_file($path) ? file_get_contents($path, false, null, 0, 65537) : false;
 		if ($contents === false || strlen($contents) > 65536) {
-			throw new RuntimeException(__('Description du service Jeego absente ou trop volumineuse', __FILE__));
+			throw new RuntimeException(__('Description du service Jeehost absente ou trop volumineuse', __FILE__));
 		}
 		$definition = json_decode($contents, false, 512, JSON_THROW_ON_ERROR);
 		if (!is_object($definition) || ($definition->id ?? '') !== $service) {
-			throw new RuntimeException(__('Description du service Jeego invalide', __FILE__));
+			throw new RuntimeException(__('Description du service Jeehost invalide', __FILE__));
 		}
 		[$status, $result] = self::requestResponse('/services/' . $service . '/definition', $owner + array('definition' => $definition));
 		if ($status === 404 && ($result->error->code ?? '') === 'not_found') {
 			return null;
 		}
 		if ($status !== 200 || ($result->id ?? '') !== $service) {
-			throw new RuntimeException($result->error->message ?? __('Déclaration du service Jeego refusée', __FILE__), $status);
+			throw new RuntimeException($result->error->message ?? __('Déclaration du service Jeehost refusée', __FILE__), $status);
 		}
 		return hash('sha256', $contents);
 	}
@@ -251,14 +251,14 @@ class jeego {
 
 	public static function getTask(string $id, int $timeout = 8): array {
 		if (!preg_match('/^[a-f0-9]{32}$/D', $id)) {
-			throw new InvalidArgumentException(__('Identifiant de tâche Jeego invalide', __FILE__));
+			throw new InvalidArgumentException(__('Identifiant de tâche Jeehost invalide', __FILE__));
 		}
 		return self::request('/tasks/' . $id, null, $timeout);
 	}
 
 	public static function waitTask(string $id, int $timeout = 20): array {
 		if ($timeout < 1) {
-			throw new InvalidArgumentException(__('Délai d’attente Jeego invalide', __FILE__));
+			throw new InvalidArgumentException(__('Délai d’attente Jeehost invalide', __FILE__));
 		}
 		$deadline = microtime(true) + $timeout;
 		while (($remaining = $deadline - microtime(true)) > 0) {
@@ -269,6 +269,6 @@ class jeego {
 			$remaining = max(0, $deadline - microtime(true));
 			usleep((int) min(250000, $remaining * 1000000));
 		}
-		throw new Exception(__('Une opération est encore en cours dans Jeego', __FILE__));
+		throw new Exception(__('Une opération est encore en cours dans Jeehost', __FILE__));
 	}
 }

@@ -361,14 +361,14 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '502': { $ref: '#/components/responses/NetworkDnsFailure' }
 
-  /jeego:
+  /jeehost:
     get:
       tags: [Système]
-      operationId: getJeegoStatus
-      summary: Détecter le mode Jeego
+      operationId: getJeehostStatus
+      summary: Détecter le mode Jeehost
       responses:
         '200':
-          description: Indique si Jeedom est configuré pour utiliser Jeego.
+          description: Indique si Jeedom est configuré pour utiliser Jeehost.
           content:
             application/json:
               schema:
@@ -380,18 +380,18 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  /jeego/update:
+  /jeehost/update:
     get:
       tags: [Système]
-      operationId: getJeegoUpdate
-      summary: Lire l’état de la mise à jour de Jeego
+      operationId: getJeehostUpdate
+      summary: Lire l’état de la mise à jour de Jeehost
       description: Réservé aux administrateurs. Renvoie l’état connu sans vérifier le dépôt.
       responses:
         '200':
-          description: Version de Jeego, dernier contrôle et opération éventuelle.
+          description: Version de Jeehost, dernier contrôle et opération éventuelle.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoUpdateStatus' }
+              schema: { $ref: '#/components/schemas/JeehostUpdateStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -399,8 +399,8 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
     post:
       tags: [Système]
-      operationId: startJeegoUpdate
-      summary: Installer la mise à jour de Jeego
+      operationId: startJeehostUpdate
+      summary: Installer la mise à jour de Jeehost
       description: Réservé aux administrateurs. La version doit correspondre à la dernière mise à jour vérifiée sur le canal configuré.
       requestBody:
         required: true
@@ -414,13 +414,13 @@ paths:
                 version: { type: string, minLength: 1 }
       responses:
         '202':
-          description: Installation acceptée. L’état est disponible après le redémarrage de Jeego.
+          description: Installation acceptée. L’état est disponible après le redémarrage de Jeehost.
           headers:
             Location:
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoUpdateWorker' }
+              schema: { $ref: '#/components/schemas/JeehostUpdateWorker' }
         '400': { $ref: '#/components/responses/SystemInvalidJson' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -435,12 +435,12 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/update/check:
+  /jeehost/update/check:
     post:
       tags: [Système]
-      operationId: checkJeegoUpdate
-      summary: Vérifier les mises à jour de Jeego
-      description: Réservé aux administrateurs. La vérification asynchrone utilise le canal configuré dans Jeego.
+      operationId: checkJeehostUpdate
+      summary: Vérifier les mises à jour de Jeehost
+      description: Réservé aux administrateurs. La vérification asynchrone utilise le canal configuré dans Jeehost.
       requestBody:
         required: true
         content:
@@ -470,14 +470,14 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/settings/{section}:
+  /jeehost/settings/{section}:
     get:
       tags: [Système]
-      operationId: getJeegoSettings
-      summary: Lire les réglages de la machine Jeego
+      operationId: getJeehostSettings
+      summary: Lire les réglages de la machine Jeehost
       description: |
         Réservé aux administrateurs. Le résultat conserve les champs publics du
-        relevé Jeego sélectionné. `network-pending` renvoie `{"pending": null}`
+        relevé Jeehost sélectionné. `network-pending` renvoie `{"pending": null}`
         au repos et la transaction publique en cours pendant un changement.
         `unattended-upgrades` indique si les mises à jour de sécurité Debian
         sont activées (`enabled`), opérationnelles (`active`) et modifiables
@@ -507,18 +507,18 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/settings/reboot-schedule:
+  /jeehost/settings/reboot-schedule:
     get:
       tags: [Système]
-      operationId: getJeegoRebootSchedule
-      summary: Lire le planning de redémarrage de la machine Jeego
+      operationId: getJeehostRebootSchedule
+      summary: Lire le planning de redémarrage de la machine Jeehost
       description: Réservé aux administrateurs.
       responses:
         '200':
-          description: Planning courant et prochaine échéance calculée par Jeego.
+          description: Planning courant et prochaine échéance calculée par Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoRebootScheduleStatus' }
+              schema: { $ref: '#/components/schemas/JeehostRebootScheduleStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -526,20 +526,20 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
     put:
       tags: [Système]
-      operationId: saveJeegoRebootSchedule
-      summary: Enregistrer le redémarrage automatique de la machine Jeego
-      description: Réservé aux administrateurs. Jeego applique le planning dans le fuseau horaire de la machine.
+      operationId: saveJeehostRebootSchedule
+      summary: Enregistrer le redémarrage automatique de la machine Jeehost
+      description: Réservé aux administrateurs. Jeehost applique le planning dans le fuseau horaire de la machine.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/JeegoRebootSchedule' }
+            schema: { $ref: '#/components/schemas/JeehostRebootSchedule' }
       responses:
         '200':
-          description: Planning enregistré et prochaine échéance calculée par Jeego.
+          description: Planning enregistré et prochaine échéance calculée par Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoRebootScheduleStatus' }
+              schema: { $ref: '#/components/schemas/JeehostRebootScheduleStatus' }
         '400': { $ref: '#/components/responses/SystemInvalidJson' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -554,11 +554,11 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/actions/{action}:
+  /jeehost/actions/{action}:
     post:
       tags: [Système]
-      operationId: runJeegoAction
-      summary: Exécuter une action de configuration Jeego
+      operationId: runJeehostAction
+      summary: Exécuter une action de configuration Jeehost
       description: |
         Réservé aux administrateurs. Le corps dépend de l’action.
         `hostname` accepte `hostname`. `time` accepte `timezone` et `servers`.
@@ -648,7 +648,7 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/JeegoTask'
+                  - $ref: '#/components/schemas/JeehostTask'
                   - type: object
                     required: [status]
                     properties:
@@ -667,12 +667,12 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/events:
+  /jeehost/events:
     get:
       tags: [Système]
-      operationId: listJeegoEvents
-      summary: Lister les événements Jeego récents
-      description: Historique des opérations, réservé aux administrateurs en mode Jeego.
+      operationId: listJeehostEvents
+      summary: Lister les événements Jeehost récents
+      description: Historique des opérations, réservé aux administrateurs en mode Jeehost.
       responses:
         '200':
           description: Résumés des 100 dernières opérations au plus, de la plus récente à la plus ancienne.
@@ -686,22 +686,22 @@ paths:
                   events:
                     type: array
                     maxItems: 100
-                    items: { $ref: '#/components/schemas/JeegoEvent' }
+                    items: { $ref: '#/components/schemas/JeehostEvent' }
                   truncated:
                     type: boolean
-                    description: Jeego conserve des opérations plus anciennes.
+                    description: Jeehost conserve des opérations plus anciennes.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/metrics:
+  /jeehost/metrics:
     get:
       tags: [Système]
-      operationId: getJeegoMetrics
-      summary: Lire l’historique des métriques Jeego
-      description: Relevés des 24 dernières heures pour une cible, réservés aux administrateurs en mode Jeego.
+      operationId: getJeehostMetrics
+      summary: Lire l’historique des métriques Jeehost
+      description: Relevés des 24 dernières heures pour une cible, réservés aux administrateurs en mode Jeehost.
       parameters:
         - name: target
           in: query
@@ -715,7 +715,7 @@ paths:
               schema: { type: string, const: 'private, no-store' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoMetricsHistory' }
+              schema: { $ref: '#/components/schemas/JeehostMetricsHistory' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -723,11 +723,11 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/tasks/{id}:
+  /jeehost/tasks/{id}:
     get:
       tags: [Système]
-      operationId: getJeegoTask
-      summary: Suivre une tâche Jeego autorisée
+      operationId: getJeehostTask
+      summary: Suivre une tâche Jeehost autorisée
       parameters:
         - name: id
           in: path
@@ -738,7 +738,7 @@ paths:
           description: État et progression de la tâche.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoTask' }
+              schema: { $ref: '#/components/schemas/JeehostTask' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -746,36 +746,36 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/logs/sources:
+  /jeehost/logs/sources:
     get:
       tags: [Système]
-      operationId: listJeegoLogSources
-      summary: Lister les sources de journaux Jeego
-      description: Réservé aux administrateurs en mode Jeego. Le catalogue est fourni par Jeego.
+      operationId: listJeehostLogSources
+      summary: Lister les sources de journaux Jeehost
+      description: Réservé aux administrateurs en mode Jeehost. Le catalogue est fourni par Jeehost.
       responses:
         '200':
-          description: Lister les sources de journaux Jeego.
+          description: Lister les sources de journaux Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoLogSources' }
+              schema: { $ref: '#/components/schemas/JeehostLogSources' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/logs/retention:
+  /jeehost/logs/retention:
     get:
       tags: [Système]
-      operationId: getJeegoLogRetention
-      summary: Lire les limites du journal système de la machine Jeego
+      operationId: getJeehostLogRetention
+      summary: Lire les limites du journal système de la machine Jeehost
       description: Réservé aux administrateurs.
       responses:
         '200':
           description: Limites du journal persistant, communes à toutes les sources système.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoLogRetentionStatus' }
+              schema: { $ref: '#/components/schemas/JeehostLogRetentionStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -783,20 +783,20 @@ paths:
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
     put:
       tags: [Système]
-      operationId: saveJeegoLogRetention
-      summary: Modifier la conservation du journal système de la machine Jeego
-      description: Réservé aux administrateurs. Jeego applique la durée et la taille à journald.
+      operationId: saveJeehostLogRetention
+      summary: Modifier la conservation du journal système de la machine Jeehost
+      description: Réservé aux administrateurs. Jeehost applique la durée et la taille à journald.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/JeegoLogRetention' }
+            schema: { $ref: '#/components/schemas/JeehostLogRetention' }
       responses:
         '200':
-          description: Limites enregistrées et appliquées par Jeego.
+          description: Limites enregistrées et appliquées par Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoLogRetentionStatus' }
+              schema: { $ref: '#/components/schemas/JeehostLogRetentionStatus' }
         '400': { $ref: '#/components/responses/SystemInvalidJson' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -811,12 +811,12 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/logs/retention/verbose:
+  /jeehost/logs/retention/verbose:
     put:
       tags: [Système]
-      operationId: setJeegoLogVerbose
+      operationId: setJeehostLogVerbose
       summary: Activer ou arrêter la journalisation détaillée temporaire
-      description: Réservé aux administrateurs. Jeego conserve tous les niveaux pendant une heure. Une activation répétée conserve la même échéance.
+      description: Réservé aux administrateurs. Jeehost conserve tous les niveaux pendant une heure. Une activation répétée conserve la même échéance.
       requestBody:
         required: true
         content:
@@ -829,10 +829,10 @@ paths:
                 enabled: { type: boolean }
       responses:
         '200':
-          description: Limites enregistrées et appliquées par Jeego.
+          description: Limites enregistrées et appliquées par Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoLogRetentionStatus' }
+              schema: { $ref: '#/components/schemas/JeehostLogRetentionStatus' }
         '400': { $ref: '#/components/responses/SystemInvalidJson' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -847,25 +847,25 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/logs/excerpt:
+  /jeehost/logs/excerpt:
     get:
       tags: [Système]
-      operationId: getJeegoLogExcerpt
-      summary: Lire un extrait de journal Jeego
-      description: Réservé aux administrateurs en mode Jeego. Extrait borné et masqué au mieux.
+      operationId: getJeehostLogExcerpt
+      summary: Lire un extrait de journal Jeehost
+      description: Réservé aux administrateurs en mode Jeehost. Extrait borné et masqué au mieux.
       parameters:
         - name: source
           in: query
           required: true
           schema: { type: string, pattern: '^[a-z0-9][a-z0-9_.:-]{0,191}$' }
-        - $ref: '#/components/parameters/JeegoLogPaged'
-        - $ref: '#/components/parameters/JeegoLogBefore'
+        - $ref: '#/components/parameters/JeehostLogPaged'
+        - $ref: '#/components/parameters/JeehostLogBefore'
       responses:
         '200':
-          description: Lire un extrait de journal Jeego.
+          description: Lire un extrait de journal Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoLogExcerpt' }
+              schema: { $ref: '#/components/schemas/JeehostLogExcerpt' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -879,12 +879,12 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/logs/archive:
+  /jeehost/logs/archive:
     get:
       tags: [Système]
-      operationId: downloadJeegoLogArchive
-      summary: Télécharger l’archive de support Jeego
-      description: Réservé aux administrateurs en mode Jeego. Archive ZIP des journaux avec masquage des données sensibles reconnues.
+      operationId: downloadJeehostLogArchive
+      summary: Télécharger l’archive de support Jeehost
+      description: Réservé aux administrateurs en mode Jeehost. Archive ZIP des journaux avec masquage des données sensibles reconnues.
       responses:
         '200':
           description: Archive de support.
@@ -908,18 +908,18 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
-  /jeego/management:
+  /jeehost/management:
     get:
       tags: [Système]
-      operationId: getJeegoManagement
-      summary: Lire l’image Jeedom et le catalogue de services Jeego
-      description: Réservé aux administrateurs. Les mesures de ressources proviennent des derniers relevés Jeego.
+      operationId: getJeehostManagement
+      summary: Lire l’image Jeedom et le catalogue de services Jeehost
+      description: Réservé aux administrateurs. Les mesures de ressources proviennent des derniers relevés Jeehost.
       responses:
         '200':
-          description: Informations Jeego.
+          description: Informations Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoManagement' }
+              schema: { $ref: '#/components/schemas/JeehostManagement' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -928,18 +928,18 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/storage:
+  /jeehost/management/storage:
     get:
       tags: [Système]
-      operationId: getJeegoStorage
+      operationId: getJeehostStorage
       summary: Analyser le stockage Docker
-      description: Réservé aux administrateurs en mode Jeego.
+      description: Réservé aux administrateurs en mode Jeehost.
       responses:
         '200':
           description: Analyse Docker.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoStorage' }
+              schema: { $ref: '#/components/schemas/JeehostStorage' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -947,12 +947,12 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/storage/clean-images:
+  /jeehost/management/storage/clean-images:
     post:
       tags: [Système]
-      operationId: cleanJeegoImages
+      operationId: cleanJeehostImages
       summary: Nettoyer les images Docker inutilisées
-      description: Réservé aux administrateurs en mode Jeego.
+      description: Réservé aux administrateurs en mode Jeehost.
       requestBody:
         required: true
         content:
@@ -969,7 +969,7 @@ paths:
           description: Tâche de nettoyage acceptée.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoTask' }
+              schema: { $ref: '#/components/schemas/JeehostTask' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -978,10 +978,10 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/image/{action}:
+  /jeehost/management/image/{action}:
     post:
       tags: [Système]
-      operationId: runJeegoImageAction
+      operationId: runJeehostImageAction
       summary: Contrôler, redémarrer ou remplacer l’image Jeedom
       description: Réservé aux administrateurs.
       parameters:
@@ -993,17 +993,17 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/JeegoImageAction' }
+            schema: { $ref: '#/components/schemas/JeehostImageAction' }
       responses:
         '202':
           description: Tâche acceptée.
           headers:
             Location:
-              description: URL de suivi de la tâche Jeego.
+              description: URL de suivi de la tâche Jeehost.
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoTask' }
+              schema: { $ref: '#/components/schemas/JeehostTask' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1012,11 +1012,11 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/services/{service}/{action}:
+  /jeehost/management/services/{service}/{action}:
     post:
       tags: [Système]
-      operationId: runJeegoServiceAction
-      summary: Gérer un service du catalogue Jeego
+      operationId: runJeehostServiceAction
+      summary: Gérer un service du catalogue Jeehost
       description: Réservé aux administrateurs.
       parameters:
         - name: service
@@ -1031,17 +1031,17 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/JeegoServiceAction' }
+            schema: { $ref: '#/components/schemas/JeehostServiceAction' }
       responses:
         '202':
           description: Tâche acceptée.
           headers:
             Location:
-              description: URL de suivi de la tâche Jeego.
+              description: URL de suivi de la tâche Jeehost.
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoTask' }
+              schema: { $ref: '#/components/schemas/JeehostTask' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1050,25 +1050,25 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/services/{service}/logs:
+  /jeehost/management/services/{service}/logs:
     get:
       tags: [Système]
-      operationId: getJeegoServiceLogs
-      summary: Lire les journaux récents d’un service Jeego
+      operationId: getJeehostServiceLogs
+      summary: Lire les journaux récents d’un service Jeehost
       description: Réservé aux administrateurs.
       parameters:
         - name: service
           in: path
           required: true
           schema: { type: string, pattern: '^[a-z][a-z0-9-]{0,31}$' }
-        - $ref: '#/components/parameters/JeegoLogPaged'
-        - $ref: '#/components/parameters/JeegoLogBefore'
+        - $ref: '#/components/parameters/JeehostLogPaged'
+        - $ref: '#/components/parameters/JeehostLogBefore'
       responses:
         '200':
-          description: Informations Jeego.
+          description: Informations Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoServiceLogs' }
+              schema: { $ref: '#/components/schemas/JeehostServiceLogs' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1077,10 +1077,10 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/docker/{id}/{action}:
+  /jeehost/management/docker/{id}/{action}:
     post:
       tags: [Système]
-      operationId: runJeegoDockerAction
+      operationId: runJeehostDockerAction
       summary: Mettre à jour, redémarrer ou régler les mises à jour automatiques d’un déploiement Docker
       description: Réservé aux administrateurs.
       parameters:
@@ -1096,17 +1096,17 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/JeegoDockerAction' }
+            schema: { $ref: '#/components/schemas/JeehostDockerAction' }
       responses:
         '202':
           description: Tâche acceptée.
           headers:
             Location:
-              description: URL de suivi de la tâche Jeego.
+              description: URL de suivi de la tâche Jeehost.
               schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoTask' }
+              schema: { $ref: '#/components/schemas/JeehostTask' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1115,10 +1115,10 @@ paths:
         '502': { $ref: '#/components/responses/BadGateway' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
-  /jeego/management/docker/{id}/logs:
+  /jeehost/management/docker/{id}/logs:
     get:
       tags: [Système]
-      operationId: getJeegoDockerLogs
+      operationId: getJeehostDockerLogs
       summary: Lire les journaux récents d’un conteneur Docker détecté
       description: Réservé aux administrateurs.
       parameters:
@@ -1126,14 +1126,14 @@ paths:
           in: path
           required: true
           schema: { type: string, pattern: '^[a-f0-9]{64}$' }
-        - $ref: '#/components/parameters/JeegoLogPaged'
-        - $ref: '#/components/parameters/JeegoLogBefore'
+        - $ref: '#/components/parameters/JeehostLogPaged'
+        - $ref: '#/components/parameters/JeehostLogBefore'
       responses:
         '200':
-          description: Informations Jeego.
+          description: Informations Jeehost.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/JeegoServiceLogs' }
+              schema: { $ref: '#/components/schemas/JeehostServiceLogs' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -8157,12 +8157,12 @@ components:
       required: false
       description: '`ETag` d''une réponse précédente ; 304 si la ressource n''a pas changé.'
       schema: { type: string }
-    JeegoLogPaged:
+    JeehostLogPaged:
       name: paged
       in: query
-      description: Active la pagination sur une version compatible de Jeego.
+      description: Active la pagination sur une version compatible de Jeehost.
       schema: { type: integer, enum: [1] }
-    JeegoLogBefore:
+    JeehostLogBefore:
       name: before
       in: query
       description: Curseur previous_cursor pour lire les entrées précédentes de la même source.
@@ -8389,7 +8389,7 @@ components:
               label: { type: string }
               value: { type: [string, number, boolean, 'null'] }
 
-    JeegoUpdateStatus:
+    JeehostUpdateStatus:
       type: object
       required: [version, latest, enabled, state, reason, error, worker]
       properties:
@@ -8401,9 +8401,9 @@ components:
         error: { type: string }
         worker:
           oneOf:
-            - $ref: '#/components/schemas/JeegoUpdateWorker'
+            - $ref: '#/components/schemas/JeehostUpdateWorker'
             - type: 'null'
-    JeegoUpdateWorker:
+    JeehostUpdateWorker:
       type: object
       required: [id, version, status]
       properties:
@@ -8411,21 +8411,21 @@ components:
         version: { type: string }
         status: { type: string, enum: [starting, running, succeeded, failed] }
         error: { type: string }
-    JeegoManagement:
+    JeehostManagement:
       type: object
       required: [writable, image, services, check_interval_hours, timezone]
       properties:
         writable: { type: boolean }
-        image: { $ref: '#/components/schemas/JeegoManagedImage' }
+        image: { $ref: '#/components/schemas/JeehostManagedImage' }
         services:
           type: array
-          items: { $ref: '#/components/schemas/JeegoManagedService' }
+          items: { $ref: '#/components/schemas/JeehostManagedService' }
         check_interval_hours: { type: integer, minimum: 1 }
-        docker: { $ref: '#/components/schemas/JeegoDockerInventory' }
+        docker: { $ref: '#/components/schemas/JeehostDockerInventory' }
         timezone: { type: string }
         web_port: { type: integer, minimum: 1, maximum: 65535 }
         policy_error: { type: string }
-    JeegoDockerInventory:
+    JeehostDockerInventory:
       type: object
       required: [containers, projects]
       properties:
@@ -8443,7 +8443,7 @@ components:
               actions: { type: array, items: { type: string, enum: [update, restart] } }
               revision: { type: string, pattern: '^[a-f0-9]{64}$' }
               image_update_available: { type: boolean }
-              policy: { $ref: '#/components/schemas/JeegoImagePolicy' }
+              policy: { $ref: '#/components/schemas/JeehostImagePolicy' }
         projects:
           type: array
           items:
@@ -8455,10 +8455,10 @@ components:
               actions: { type: array, items: { type: string, enum: [update, restart] } }
               revision: { type: string, pattern: '^[a-f0-9]{64}$' }
               image_update_available: { type: boolean }
-              policy: { $ref: '#/components/schemas/JeegoImagePolicy' }
+              policy: { $ref: '#/components/schemas/JeehostImagePolicy' }
         error: { type: string }
         busy: { type: boolean }
-    JeegoStorage:
+    JeehostStorage:
       type: object
       required: [images_bytes, volumes_bytes, volumes_complete, reclaimable_bytes, candidates, revision]
       properties:
@@ -8476,14 +8476,14 @@ components:
               id: { type: string }
               references: { type: array, items: { type: string } }
               size_bytes: { type: integer }
-    JeegoResources:
+    JeehostResources:
       type: object
       required: [cpu_percent, memory_bytes, disk_bytes]
       properties:
         cpu_percent: { type: [number, 'null'], minimum: 0, maximum: 100, description: Part de la capacité CPU totale de l’hôte. }
         memory_bytes: { type: [integer, 'null'], minimum: 0, description: RAM utilisée en octets. }
-        disk_bytes: { type: [integer, 'null'], minimum: 0, description: Taille des volumes persistants gérés par Jeego en octets. }
-    JeegoManagedImage:
+        disk_bytes: { type: [integer, 'null'], minimum: 0, description: Taille des volumes persistants gérés par Jeehost en octets. }
+    JeehostManagedImage:
       type: object
       required: [status, can_restart, can_change]
       properties:
@@ -8499,7 +8499,7 @@ components:
         pending: { type: string }
         can_restart: { type: boolean }
         can_change: { type: boolean }
-        resources: { $ref: '#/components/schemas/JeegoResources' }
+        resources: { $ref: '#/components/schemas/JeehostResources' }
         history:
           type: array
           items:
@@ -8508,7 +8508,7 @@ components:
             properties:
               reference: { type: string }
               pinned_image: { type: string }
-    JeegoManagedService:
+    JeehostManagedService:
       type: object
       required: [id, name, actions, installed, pending]
       properties:
@@ -8522,8 +8522,8 @@ components:
         pending: { type: boolean }
         can_update_image: { type: boolean }
         image_update_available: { type: boolean }
-        policy: { $ref: '#/components/schemas/JeegoImagePolicy' }
-        resources: { $ref: '#/components/schemas/JeegoResources' }
+        policy: { $ref: '#/components/schemas/JeehostImagePolicy' }
+        resources: { $ref: '#/components/schemas/JeehostResources' }
         error: { type: string }
         parameters:
           type: array
@@ -8539,7 +8539,7 @@ components:
               choices: { type: array, items: { type: string } }
               min: { type: integer }
               max: { type: integer }
-    JeegoImagePolicy:
+    JeehostImagePolicy:
       type: object
       additionalProperties: false
       required: [enabled, time, stable_hours]
@@ -8547,7 +8547,7 @@ components:
         enabled: { type: boolean }
         time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
         stable_hours: { type: integer, minimum: 0, maximum: 8760 }
-    JeegoImageAction:
+    JeehostImageAction:
       type: object
       additionalProperties: false
       description: Corps vide pour check et restart. Pour update et revert, confirm est requis.
@@ -8557,7 +8557,7 @@ components:
         instance_id: { type: string }
         version: { type: string, description: Tag ou digest à installer avec update. }
         image: { type: string, description: Référence exacte de l’historique pour revert. }
-    JeegoServiceAction:
+    JeehostServiceAction:
       type: object
       additionalProperties: false
       description: Confirm est requis pour stop et update. Enabled, time et stable_hours sont requis pour policy.
@@ -8567,7 +8567,7 @@ components:
         enabled: { type: boolean }
         time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
         stable_hours: { type: integer, minimum: 0, maximum: 8760 }
-    JeegoDockerAction:
+    JeehostDockerAction:
       type: object
       additionalProperties: false
       required: [revision]
@@ -8578,16 +8578,16 @@ components:
         enabled: { type: boolean }
         time: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
         stable_hours: { type: integer, minimum: 0, maximum: 8760 }
-    JeegoLogRetention:
+    JeehostLogRetention:
       type: object
       required: [hours, max_mib]
       properties:
         hours: { type: integer, minimum: 1, maximum: 168 }
         max_mib: { type: integer, minimum: 8, maximum: 4096 }
         level: { type: string, enum: [debug, info, notice, warning, err], description: Seuil permanent. Omettre pour préserver le niveau enregistré. }
-    JeegoLogRetentionStatus:
+    JeehostLogRetentionStatus:
       allOf:
-        - $ref: '#/components/schemas/JeegoLogRetention'
+        - $ref: '#/components/schemas/JeehostLogRetention'
         - type: object
           required: [editable, pending]
           properties:
@@ -8595,11 +8595,11 @@ components:
             levelAvailable: { type: boolean, description: La box et le Core prennent en charge le niveau minimal et le mode temporaire. }
             verbose_until: { type: string, format: date-time, description: Échéance UTC du mode détaillé temporaire. }
             pending: { type: boolean, description: Limites enregistrées en attente d’application. }
-    JeegoLogSources:
+    JeehostLogSources:
       type: object
       required: [items]
       properties:
-        retentionAvailable: { type: boolean, description: Le Core et Jeego prennent en charge le réglage de conservation. }
+        retentionAvailable: { type: boolean, description: Le Core et Jeehost prennent en charge le réglage de conservation. }
         items:
           type: array
           items:
@@ -8609,21 +8609,21 @@ components:
               id: { type: string }
               label: { type: string }
               group: { type: string }
-    JeegoLogExcerpt:
+    JeehostLogExcerpt:
       type: object
       required: [logs, truncated]
       properties:
         logs: { type: string }
         previous_cursor: { type: string, description: Curseur de la page précédente si disponible. }
         truncated: { type: boolean }
-    JeegoServiceLogs:
+    JeehostServiceLogs:
       type: object
       required: [logs]
       properties:
         logs: { type: string }
         truncated: { type: boolean }
         previous_cursor: { type: string, description: Curseur de la page précédente si disponible. }
-    JeegoEvent:
+    JeehostEvent:
       type: object
       additionalProperties: false
       required: [id, kind, status, started_at]
@@ -8633,7 +8633,7 @@ components:
         status: { type: string, enum: [running, succeeded, failed, interrupted] }
         started_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
-    JeegoMetricsHistory:
+    JeehostMetricsHistory:
       type: object
       required: [target, entities, points, network, from, to, interval_seconds]
       properties:
@@ -8679,7 +8679,7 @@ components:
         from: { type: string, format: date-time }
         to: { type: string, format: date-time }
         interval_seconds: { type: integer, minimum: 1 }
-    JeegoRebootSchedule:
+    JeehostRebootSchedule:
       type: object
       additionalProperties: false
       required: [enabled, frequency, day, time]
@@ -8695,16 +8695,16 @@ components:
           type: string
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
           description: Heure locale de la machine au format HH:MM.
-    JeegoRebootScheduleStatus:
+    JeehostRebootScheduleStatus:
       type: object
       required: [settings, editable]
       properties:
-        settings: { $ref: '#/components/schemas/JeegoRebootSchedule' }
+        settings: { $ref: '#/components/schemas/JeehostRebootSchedule' }
         editable: { type: boolean }
         timezone: { type: string }
         next_at: { type: string, format: date-time }
         clock_error: { type: string }
-    JeegoTask:
+    JeehostTask:
       type: object
       required: [schema_version, id, kind, status, started_at, step, logs]
       properties:

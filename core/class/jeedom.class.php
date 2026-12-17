@@ -1991,12 +1991,12 @@ class jeedom {
 	}
 
 	public static function isDocker(): bool {
-		return jeego::isDetected() || self::getHardwareName() == 'docker';
+		return jeehost::isDetected() || self::getHardwareName() == 'docker';
 	}
 
 	public static function getHardwareName() {
-		if (jeego::isDetected()) {
-			return jeego::getHardwareName();
+		if (jeehost::isDetected()) {
+			return jeehost::getHardwareName();
 		}
 		if (config::byKey('hardware_name') != '') {
 			return config::byKey('hardware_name');
@@ -2047,7 +2047,7 @@ class jeedom {
 			cache::set('jeedom::isCapable::sudo', $result, 3600 * 24);
 			return $result;
 		}
-		$hardware = jeego::isDetected() ? 'docker' : self::getHardwareName();
+		$hardware = jeehost::isDetected() ? 'docker' : self::getHardwareName();
 		if (!isset($JEEDOM_COMPATIBILIY_CONFIG[$hardware])) {
 			return false;
 		}

@@ -32,7 +32,7 @@ class frp {
 	}
 
 	public static function manager() {
-		return jeego::isDetected() || (self::read('control')['manager'] ?? '') == 'jeego' ? 'jeego' : 'core';
+		return jeehost::isDetected() || (self::read('control')['manager'] ?? '') == 'jeehost' ? 'jeehost' : 'core';
 	}
 
 	public static function servers($servers = null) {
@@ -85,8 +85,8 @@ class frp {
 
 	public static function availability() {
 		try {
-			if (self::manager() == 'jeego') {
-				jeego::checkConfiguration();
+			if (self::manager() == 'jeehost') {
+				jeehost::checkConfiguration();
 			} else {
 				self::checkNativePlatform();
 			}
@@ -100,16 +100,16 @@ class frp {
 		if (empty($state['task'])) {
 			return $state;
 		}
-		$task = $wait ? jeego::waitTask($state['task']) : jeego::getTask($state['task']);
+		$task = $wait ? jeehost::waitTask($state['task']) : jeehost::getTask($state['task']);
 		if ($task['status'] != 'running') {
 			unset($state['task']);
-			$state['error'] = $task['status'] == 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeego', __FILE__);
+			$state['error'] = $task['status'] == 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeehost', __FILE__);
 			self::write('control', $state);
 		}
 		return $state;
 	}
 
-	private static function jeegoAction($action, $parameters, $fingerprint, $wait = false, $applyDefinition = false) {
+	private static function jeehostAction($action, $parameters, $fingerprint, $wait = false, $applyDefinition = false) {
 		$body = array('confirm' => true);
 		if ($parameters !== null) {
 			$body['parameters'] = $parameters;
@@ -117,8 +117,8 @@ class frp {
 		if ($applyDefinition) {
 			$body['apply_definition'] = true;
 		}
-		$task = jeego::serviceAction('frp-client', $action, $body);
-		$state = array('manager' => 'jeego', 'fingerprint' => $fingerprint, 'task' => $task['id'], 'action' => $action, 'error' => '');
+		$task = jeehost::serviceAction('frp-client', $action, $body);
+		$state = array('manager' => 'jeehost', 'fingerprint' => $fingerprint, 'task' => $task['id'], 'action' => $action, 'error' => '');
 		self::write('control', $state);
 		if ($wait) {
 			$state = self::task($state, true);
@@ -129,17 +129,17 @@ class frp {
 		return $state;
 	}
 
-	private static function jeegoService($wait = false) {
+	private static function jeehostService($wait = false) {
 		for ($attempt = 0; $attempt < 3; $attempt++) {
-			$status = jeego::getService('frp-client');
+			$status = jeehost::getService('frp-client');
 			if (empty($status['observation_busy']) && ($status['status'] ?? '') != 'busy') {
 				if (empty($status['installed']) && empty($status['removed']) && ($status['status'] ?? '') != 'not-installed') {
-					throw new Exception(__('État du service FRP indisponible dans Jeego', __FILE__));
+					throw new Exception(__('État du service FRP indisponible dans Jeehost', __FILE__));
 				}
 				return $status;
 			}
 			if (!$wait || $attempt == 2) {
-				throw new Exception(__('Une opération est encore en cours dans Jeego', __FILE__));
+				throw new Exception(__('Une opération est encore en cours dans Jeehost', __FILE__));
 			}
 			sleep(2);
 		}
@@ -203,30 +203,30 @@ class frp {
 			. hash_file('sha256', __DIR__ . '/../../resources/ca_frp.crt')
 			. hash_file('sha256', __DIR__ . '/../../resources/frp/client.sh')
 		);
-		if ($manager == 'jeego') {
-			self::startJeego($settings, $fingerprint, $manual);
+		if ($manager == 'jeehost') {
+			self::startJeehost($settings, $fingerprint, $manual);
 			return;
 		}
 		$fingerprint = hash('sha256', $fingerprint . hash_file('sha256', __DIR__ . '/../../resources/frp/client-update.sh'));
 		self::startNative($settings, $fingerprint, $manual);
 	}
 
-	private static function startJeego($settings, $fingerprint, $manual) {
+	private static function startJeehost($settings, $fingerprint, $manual) {
 		$state = self::read('control');
-		if (($state['manager'] ?? '') == 'jeego') {
+		if (($state['manager'] ?? '') == 'jeehost') {
 			$state = self::task($state, $manual);
 			if (!empty($state['task'])) {
 				return;
 			}
 		}
-		$definition = jeego::registerCoreService('frp-client');
+		$definition = jeehost::registerCoreService('frp-client');
 		$settingsFingerprint = $fingerprint;
 		if ($definition !== null) {
 			$fingerprint = hash('sha256', $fingerprint . $definition);
 		}
 		$changed = ($state['fingerprint'] ?? '') != $fingerprint;
 		self::stopNative();
-		$status = self::jeegoService($manual);
+		$status = self::jeehostService($manual);
 		$failed = !empty($state['error']);
 		if (!$manual && !$failed && $definition !== null && ($state['fingerprint'] ?? '') === $settingsFingerprint
 			&& ($status['status'] ?? '') === 'running' && empty($status['pending'])) {
@@ -239,25 +239,25 @@ class frp {
 			return;
 		}
 		if (empty($status['installed']) || !empty($status['removed'])) {
-			self::jeegoAction('install', $settings, $fingerprint, $manual);
+			self::jeehostAction('install', $settings, $fingerprint, $manual);
 			return;
 		}
 		if ($definition !== null && !empty($status['pending'])) {
 			if (!$manual && $failed) {
 				return;
 			}
-			self::jeegoAction('recreate', null, $state['fingerprint'] ?? '', $manual);
+			self::jeehostAction('recreate', null, $state['fingerprint'] ?? '', $manual);
 			if (!$manual) {
 				return;
 			}
-			$status = self::jeegoService(true);
+			$status = self::jeehostService(true);
 		}
 		if ($changed || $failed) {
-			self::jeegoAction('configure', $settings, $fingerprint, $manual, $definition !== null);
+			self::jeehostAction('configure', $settings, $fingerprint, $manual, $definition !== null);
 			return;
 		}
 		if ($manual && ($status['status'] ?? '') != 'running' && empty($status['pending'])) {
-			self::jeegoAction('recreate', null, $fingerprint, true);
+			self::jeehostAction('recreate', null, $fingerprint, true);
 		}
 	}
 
@@ -342,13 +342,13 @@ class frp {
 			return;
 		}
 		self::stopNative();
-		if (($state['manager'] ?? '') == 'jeego') {
+		if (($state['manager'] ?? '') == 'jeehost') {
 			$state = self::task($state, true);
-			$status = self::jeegoService(true);
+			$status = self::jeehostService(true);
 			$stopped = in_array($status['status'] ?? '', array('stopped', 'exited', 'dead', 'created', 'missing', 'not-installed'), true);
 			$installed = !empty($status['installed']) && empty($status['removed']);
 			if ($installed && (!empty($status['pending']) || !$stopped)) {
-				self::jeegoAction('stop', null, '', true);
+				self::jeehostAction('stop', null, '', true);
 			}
 		}
 		self::write('control', array());
@@ -357,25 +357,25 @@ class frp {
 	public static function status() {
 		try {
 			$state = self::read('control');
-			if (($state['manager'] ?? '') == 'jeego') {
+			if (($state['manager'] ?? '') == 'jeehost') {
 				$error = $state['error'] ?? '';
 				if (!empty($state['task'])) {
-					$task = jeego::getTask($state['task']);
+					$task = jeehost::getTask($state['task']);
 					if ($task['status'] == 'running') {
 						$action = $state['action'] ?? substr($task['kind'] ?? '', strlen('frp-client-'));
-						return array('running' => false, 'manager' => 'jeego', 'state' => $action == 'install' ? 'installing' : 'connecting');
+						return array('running' => false, 'manager' => 'jeehost', 'state' => $action == 'install' ? 'installing' : 'connecting');
 					}
-					$error = $task['status'] == 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeego', __FILE__);
+					$error = $task['status'] == 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeehost', __FILE__);
 				}
 				if ($error != '') {
-					return array('running' => false, 'manager' => 'jeego', 'state' => 'error', 'error' => $error);
+					return array('running' => false, 'manager' => 'jeehost', 'state' => 'error', 'error' => $error);
 				}
-				$status = jeego::getService('frp-client');
+				$status = jeehost::getService('frp-client');
 				$busy = !empty($status['observation_busy']) || ($status['status'] ?? '') == 'busy';
-				return array('running' => !$busy && ($status['status'] ?? '') == 'running' && empty($status['pending']), 'manager' => 'jeego', 'state' => $busy || !empty($status['pending']) ? 'connecting' : ($status['status'] ?? 'unknown'));
+				return array('running' => !$busy && ($status['status'] ?? '') == 'running' && empty($status['pending']), 'manager' => 'jeehost', 'state' => $busy || !empty($status['pending']) ? 'connecting' : ($status['status'] ?? 'unknown'));
 			}
-			if (jeego::isDetected()) {
-				return array('running' => false, 'manager' => 'jeego', 'state' => 'stopped');
+			if (jeehost::isDetected()) {
+				return array('running' => false, 'manager' => 'jeehost', 'state' => 'stopped');
 			}
 			$status = self::read('status');
 			$native = self::read('native');

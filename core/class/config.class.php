@@ -265,8 +265,8 @@ class config {
 	 * @return string|mixed Configuration value
 	 */
 	public static function byKey($_key, $_plugin = 'core', $_default = '', $_forceFresh = false) {
-		if ($_key === 'hardware_name' && $_plugin === 'core' && jeego::isDetected()) {
-			return jeego::getHardwareName();
+		if ($_key === 'hardware_name' && $_plugin === 'core' && jeehost::isDetected()) {
+			return jeehost::getHardwareName();
 		}
 		if (!$_forceFresh && isset(self::$cache[$_plugin . '::' . $_key]) && !in_array($_key, self::$nocache)) {
 			return self::$cache[$_plugin . '::' . $_key];
@@ -328,8 +328,8 @@ class config {
 		}
 		$defaultConfiguration = self::getDefaultConfiguration($_plugin);
 		foreach ($_keys as $key) {
-			if ($key === 'hardware_name' && $_plugin === 'core' && jeego::isDetected()) {
-				$return[$key] = jeego::getHardwareName();
+			if ($key === 'hardware_name' && $_plugin === 'core' && jeehost::isDetected()) {
+				$return[$key] = jeehost::getHardwareName();
 				continue;
 			}
 			if (isset($return[$key])) {
@@ -528,8 +528,8 @@ class config {
 	/*     * *********************Action sur config************************* */
 
 	public static function postConfig_hardware_name($_value): void {
-		if ($_value === '' && jeego::isDetected()) {
-			jeego::resetHardwareName();
+		if ($_value === '' && jeehost::isDetected()) {
+			jeehost::resetHardwareName();
 		}
 	}
 
