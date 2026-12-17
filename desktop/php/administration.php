@@ -708,7 +708,7 @@ $productName = config::byKey('product_name');
 						</div>
 
 						<legend>{{Accès externe}}</legend>
-						<?php if (!jeego::isDetected()) { ?>
+						<?php if (!jeehost::isDetected()) { ?>
 						<div class="form-group">
 							<label class="col-lg-2 col-xs-4 control-label">{{Gestion automatique}}
 							</label>
@@ -760,7 +760,7 @@ $productName = config::byKey('product_name');
 							if ($frpError == '' && count(frp::servers()) == 0) {
 								$frpError = __('Aucun relais FRP fourni par le Market', __FILE__);
 							}
-							if (jeego::isDetected()) {
+							if (jeehost::isDetected()) {
 								$div .= '<div>FRP</div>';
 							} else {
 								$div .= '<div class="input-group">';
@@ -775,7 +775,7 @@ $productName = config::byKey('product_name');
 								$div .= '<div class="alert alert-warning">' . htmlspecialchars($frpError, ENT_QUOTES, 'UTF-8') . '</div>';
 							}
 							if ($dnsMode == 'frp') {
-								$div .= '<span class="label label-info">' . (frp::manager() == 'jeego' ? '{{Géré par Jeego}}' : '{{Géré par le core}}') . '</span> ';
+								$div .= '<span class="label label-info">' . (frp::manager() == 'jeehost' ? '{{Géré par Jeehost}}' : '{{Géré par le core}}') . '</span> ';
 							}
 							$frpStatus = $dnsMode == 'frp' ? frp::status() : array();
 							$dnsRunning = count($frpStatus) > 0 ? !empty($frpStatus['running']) : network::dns_run();

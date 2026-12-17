@@ -48,7 +48,7 @@ class network {
 	}
 
 	public static function isExternalManagementDisabled(): bool {
-		return !jeego::isDetected() && config::byKey('network::disableMangement') == 1;
+		return !jeehost::isDetected() && config::byKey('network::disableMangement') == 1;
 	}
 
 	public static function getNetworkAccess($_mode = 'auto', $_protocol = '', $_default = '', $_test = false) {
@@ -103,8 +103,8 @@ class network {
 		if ($_mode == 'external') {
 			$dnsSelected = config::byKey('market::allowDNS') == 1;
 			$managedDns = $dnsSelected && config::byKey('jeedom::url') != '' && !self::isExternalManagementDisabled();
-			// On Jeego the selected DNS mode owns the external address, including while it is being provisioned.
-			if ($dnsSelected && jeego::isDetected() && (!$managedDns || config::byKey('dns::token') == '')) {
+			// On Jeehost the selected DNS mode owns the external address, including while it is being provisioned.
+			if ($dnsSelected && jeehost::isDetected() && (!$managedDns || config::byKey('dns::token') == '')) {
 				return $_default;
 			}
 			if (!$managedDns && config::byKey('externalAddr') == '') {
@@ -302,7 +302,7 @@ class network {
 	/*     * *********************DNS************************* */
 
 	public static function dns_mode(): string {
-		return jeego::isDetected() ? 'frp' : config::byKey('dns::mode', 'core', 'openvpn');
+		return jeehost::isDetected() ? 'frp' : config::byKey('dns::mode', 'core', 'openvpn');
 	}
 
 	public static function dns_create() {

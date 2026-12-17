@@ -443,10 +443,10 @@
         "Impossible de transmettre les identifiants FRP": "Não é possível transmitir os dados de identificação FRP",
         "Le client FRP ne s’est pas arrêté ; bascule annulée": "O cliente FRP não parou; a transição foi cancelada",
         "Liste des relais FRP invalide": "Lista de relés FRP inválida",
-        "L’opération FRP a échoué dans Jeego": "A operação FRP falhou no Jeego",
-        "Une opération est encore en cours dans Jeego": "Ainda está em curso uma operação na Jeego",
+        "L’opération FRP a échoué dans Jeehost": "A operação FRP falhou no Jeehost",
+        "Une opération est encore en cours dans Jeehost": "Ainda está em curso uma operação na Jeehost",
         "État FRP illisible": "Estado do FRP ilegível",
-        "État du service FRP indisponible dans Jeego": "O serviço FRP está indisponível no Jeego"
+        "État du service FRP indisponible dans Jeehost": "O serviço FRP está indisponível no Jeehost"
     },
     "core\/class\/history.class.php": {
         "Commande": "Ordenado",
@@ -633,14 +633,14 @@
         "Vérification de la configuration réseau interne": "Verificação da configuração da rede interna",
         "Vérifier la configuration de l'accès réseau externe (Réglages > Système > Configuration, onglet Réseaux)": "Verifique a configuração do acesso à rede externa (Definições > Sistema > Configuração, separador Redes)"
     },
-    "core\/class\/jeego.class.php": {
-        "API locale Jeego indisponible ou requête refusée": "API local da Jeego indisponível ou pedido recusado",
-        "Configuration de l’API locale Jeego absente ou invalide": "A configuração da API local do Jeego está ausente ou inválida",
-        "Délai d’attente Jeego invalide": "Tempo de espera do Jeego inválido",
-        "Identifiant de service ou d’action Jeego invalide": "Identificador de serviço ou ação Jeego inválido",
-        "Identifiant de tâche Jeego invalide": "Identificador de tarefa Jeego inválido",
-        "Requête API Jeego invalide": "Pedido de API Jeego inválido",
-        "Une opération est encore en cours dans Jeego": "Ainda está em curso uma operação na Jeego"
+    "core\/class\/jeehost.class.php": {
+        "API locale Jeehost indisponible ou requête refusée": "API local da Jeehost indisponível ou pedido recusado",
+        "Configuration de l’API locale Jeehost absente ou invalide": "A configuração da API local do Jeehost está ausente ou inválida",
+        "Délai d’attente Jeehost invalide": "Tempo de espera do Jeehost inválido",
+        "Identifiant de service ou d’action Jeehost invalide": "Identificador de serviço ou ação Jeehost inválido",
+        "Identifiant de tâche Jeehost invalide": "Identificador de tarefa Jeehost inválido",
+        "Requête API Jeehost invalide": "Pedido de API Jeehost inválido",
+        "Une opération est encore en cours dans Jeehost": "Ainda está em curso uma operação na Jeehost"
     },
     "core\/class\/listener.class.php": {
         "La fonction ne peut pas être vide": "A função não pode estar vazia",
@@ -4190,7 +4190,7 @@
         "Guillemets automatiques": "Cotações automáticas",
         "Général": "Geral",
         "Gérer automatiquement les guillemets des chaines de caractères dans les expressions (activé par défaut)": "Gerenciar automaticamente aspas para strings em expressões (habilitado por padrão)",
-        "Géré par Jeego": "Gerido pela Jeego",
+        "Géré par Jeehost": "Gerido pela Jeehost",
         "Géré par le core": "Gerido pelo núcleo",
         "HTTP": "HTTP",
         "HTTPS": "HTTPS",

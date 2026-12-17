@@ -6,7 +6,7 @@ namespace Jeedom\Api\Rest;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
-final class JeegoController
+final class JeehostController
 {
     private const MAX_BODY_BYTES = 32768;
     private const LOG_RETENTION_PATH = '/logs/retention';
@@ -60,9 +60,9 @@ final class JeegoController
 
     public function logSources(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $sources = self::call('/logs/sources', 200);
-        // Only advertise the REST action when both Core and the local Jeego provide it.
+        // Only advertise the REST action when both Core and the local Jeehost provide it.
         $sources->retentionAvailable = ($sources->retention_supported ?? false) === true;
         unset($sources->retention_supported);
         return self::respond($response, $sources);
@@ -70,13 +70,13 @@ final class JeegoController
 
     public function logRetention(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         return self::retentionResponse($response, self::call(self::LOG_RETENTION_PATH, 200));
     }
 
     public function saveLogRetention(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         $hours = $body['hours'] ?? null;
         $maxMiB = $body['max_mib'] ?? null;
@@ -97,7 +97,7 @@ final class JeegoController
 
     public function setLogVerbose(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         if (count($body) !== 1 || !is_bool($body['enabled'] ?? null)) {
             throw ApiError::field(422, 'validation_error', 'enabled', 'Indiquez un booléen pour activer ou arrêter la journalisation détaillée.');
@@ -113,7 +113,7 @@ final class JeegoController
 
     public function logExcerpt(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $source = $request->getQueryParams()['source'] ?? null;
         if (!is_string($source) || !preg_match('/^[a-z0-9][a-z0-9_.:-]{0,191}$/D', $source)) {
             throw ApiError::field(422, 'validation_error', 'source', 'Identifiant de journal invalide.');
@@ -124,14 +124,14 @@ final class JeegoController
 
     public function logArchive(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $file = tmpfile();
         if ($file === false) {
             throw new ApiError(503, 'logs_unavailable', 'Création de l’archive impossible.');
         }
         try {
             try {
-                $status = \jeego::requestLogArchive($file);
+                $status = \jeehost::requestLogArchive($file);
             } catch (\Exception) {
                 $status = 0;
             }
@@ -150,20 +150,20 @@ final class JeegoController
         }
         return $response->withBody($stream)
             ->withHeader('Content-Type', 'application/zip')
-            ->withHeader('Content-Disposition', 'attachment; filename="jeego-logs.zip"')
+            ->withHeader('Content-Disposition', 'attachment; filename="jeehost-logs.zip"')
             ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withHeader('Cache-Control', 'private, no-store');
     }
 
     public function management(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         return self::respond($response, self::call('/management', 200));
     }
 
     public function metrics(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $query = $request->getQueryParams();
         $target = array_key_exists('target', $query) ? $query['target'] : '';
         if (!is_string($target) || strlen($target) > 512) {
@@ -184,43 +184,43 @@ final class JeegoController
 
     public function storage(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         return self::respond($response, self::call('/management/storage', 200, null, 67));
     }
 
     public function cleanImages(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         return self::startManagement($request, $response, '/management/storage/clean-images', 'images-clean', ['confirm', 'revision']);
     }
 
     public function imageAction(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $action = $args['action'];
-        [$kind, $fields] = self::IMAGE_ACTIONS[$action] ?? throw new ApiError(404, 'jeego_action_not_found', 'Action sur l’image Jeedom inconnue.');
+        [$kind, $fields] = self::IMAGE_ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action sur l’image Jeedom inconnue.');
         return self::startManagement($request, $response, '/management/image/' . $action, $kind, $fields);
     }
 
     public function serviceAction(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $service = self::serviceId($args['service']);
         $action = $args['action'];
-        $fields = self::SERVICE_ACTIONS[$action] ?? throw new ApiError(404, 'jeego_action_not_found', 'Action de service Jeego inconnue.');
+        $fields = self::SERVICE_ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action de service Jeehost inconnue.');
         return self::startManagement($request, $response, '/management/services/' . $service . '/' . $action, 'managed-service:' . $service . ':' . $action, $fields);
     }
 
     public function serviceLogs(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $service = self::serviceId($args['service']);
         return self::respond($response, self::call('/services/' . $service . '/logs' . self::logPageSuffix($request), 200));
     }
 
     public function dockerAction(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $id = $args['id'];
         if (preg_match('/^(?:project-)?[a-f0-9]{64}$/D', $id) !== 1) {
             throw ApiError::field(422, 'validation_error', 'id', 'Identifiant Docker invalide.');
@@ -229,14 +229,14 @@ final class JeegoController
         $fields = match ($action) {
             'update', 'restart' => ['revision', 'confirm'],
             'policy' => ['revision', 'enabled', 'time', 'stable_hours'],
-            default => throw new ApiError(404, 'jeego_action_not_found', 'Action Docker inconnue.'),
+            default => throw new ApiError(404, 'jeehost_action_not_found', 'Action Docker inconnue.'),
         };
         return self::startManagement($request, $response, '/management/docker/' . $id . '/' . $action, 'managed-docker:' . $action, $fields);
     }
 
     public function dockerLogs(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $id = $args['id'];
         if (preg_match('/^[a-f0-9]{64}$/D', $id) !== 1) {
             throw ApiError::field(422, 'validation_error', 'id', 'Identifiant Docker invalide.');
@@ -264,7 +264,7 @@ final class JeegoController
     private static function serviceId(string $id): string
     {
         if (preg_match('/^[a-z][a-z0-9-]{0,31}$/D', $id) !== 1) {
-            throw ApiError::field(422, 'validation_error', 'service', 'Identifiant de service Jeego invalide.');
+            throw ApiError::field(422, 'validation_error', 'service', 'Identifiant de service Jeehost invalide.');
         }
         return $id;
     }
@@ -279,47 +279,47 @@ final class JeegoController
         if (!self::validTaskId($data->id ?? null) || ($data->kind ?? null) !== $kind) {
             throw self::badResponse();
         }
-        return self::respond($response->withHeader('Location', '/api/v1/jeego/tasks/' . $data->id), $data, 202);
+        return self::respond($response->withHeader('Location', '/api/v1/jeehost/tasks/' . $data->id), $data, 202);
     }
 
     public function status(Request $request, Response $response): Response
     {
         Auth::requireAdmin($request);
-        return self::respond($response, ['enabled' => \jeego::isDetected()]);
+        return self::respond($response, ['enabled' => \jeehost::isDetected()]);
     }
 
     public function updateStatus(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         return self::respond($response, self::call('/update/status', 200));
     }
 
     public function checkUpdate(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         if (Json::body($request, self::MAX_BODY_BYTES, true) !== []) {
-            throw new ApiError(422, 'validation_error', 'La vérification des mises à jour Jeego attend un objet vide.');
+            throw new ApiError(422, 'validation_error', 'La vérification des mises à jour Jeehost attend un objet vide.');
         }
         return self::respond($response, self::call('/update/check', 202, []), 202);
     }
 
     public function startUpdate(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         $version = $body['version'] ?? null;
         if (count($body) !== 1 || !is_string($version) || $version === '') {
-            throw ApiError::field(422, 'validation_error', 'version', 'Indiquez uniquement la version Jeego à installer.');
+            throw ApiError::field(422, 'validation_error', 'version', 'Indiquez uniquement la version Jeehost à installer.');
         }
         $data = self::call('/update', 202, ['version' => $version]);
-        return self::respond($response->withHeader('Location', '/api/v1/jeego/update'), $data, 202);
+        return self::respond($response->withHeader('Location', '/api/v1/jeehost/update'), $data, 202);
     }
 
     public function settings(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $section = $args['section'];
-        $path = self::SECTIONS[$section] ?? throw new ApiError(404, 'jeego_section_not_found', 'Réglage Jeego inconnu.');
+        $path = self::SECTIONS[$section] ?? throw new ApiError(404, 'jeehost_section_not_found', 'Réglage Jeehost inconnu.');
         $query = $request->getQueryParams();
         if (array_key_exists('zones', $query)) {
             if ($section !== 'time' || !in_array($query['zones'], ['0', '1'], true)) {
@@ -334,13 +334,13 @@ final class JeegoController
 
     public function rebootSchedule(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         return self::respond($response, self::call(self::REBOOT_SCHEDULE_PATH, 200));
     }
 
     public function saveRebootSchedule(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         if (count($body) !== 4 || !is_bool($body['enabled'] ?? null)
             || !is_string($body['frequency'] ?? null) || !is_int($body['day'] ?? null)
@@ -352,9 +352,9 @@ final class JeegoController
 
     public function action(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $action = $args['action'];
-        [$path, $fields, $kind] = self::ACTIONS[$action] ?? throw new ApiError(404, 'jeego_action_not_found', 'Action Jeego inconnue.');
+        [$path, $fields, $kind] = self::ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action Jeehost inconnue.');
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         if (array_diff(array_keys($body), $fields) !== []) {
             throw new ApiError(422, 'validation_error', 'Le corps contient des champs non autorisés pour cette action.');
@@ -366,7 +366,7 @@ final class JeegoController
             // Apache supplies the local socket address. Host and forwarded headers are client input.
             $localIp = $request->getServerParams()['SERVER_ADDR'] ?? null;
             if (!is_string($localIp) || filter_var($localIp, FILTER_VALIDATE_IP) === false) {
-                throw new ApiError(409, 'jeego_network_access_required', 'Ouvrez Jeedom depuis l’adresse réseau à confirmer.');
+                throw new ApiError(409, 'jeehost_network_access_required', 'Ouvrez Jeedom depuis l’adresse réseau à confirmer.');
             }
             $body['local_ip'] = $localIp;
         }
@@ -377,14 +377,14 @@ final class JeegoController
             if (!self::validTaskId($data->id ?? null) || ($data->kind ?? null) !== $kind) {
                 throw self::badResponse();
             }
-            $response = $response->withHeader('Location', '/api/v1/jeego/tasks/' . $data->id);
+            $response = $response->withHeader('Location', '/api/v1/jeehost/tasks/' . $data->id);
         }
         return self::respond($response, $data, $status);
     }
 
     public function events(Request $request, Response $response): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $data = self::call('/tasks', 200);
         $tasks = $data->tasks ?? null;
         $truncated = $data->truncated ?? null;
@@ -417,10 +417,10 @@ final class JeegoController
 
     public function task(Request $request, Response $response, array $args): Response
     {
-        self::requireJeego($request);
+        self::requireJeehost($request);
         $id = $args['id'];
         if (!self::validTaskId($id)) {
-            throw ApiError::field(422, 'validation_error', 'id', 'Identifiant de tâche Jeego invalide.');
+            throw ApiError::field(422, 'validation_error', 'id', 'Identifiant de tâche Jeehost invalide.');
         }
         $data = self::call('/tasks/' . $id, 200);
         if (($data->id ?? null) !== $id) {
@@ -428,7 +428,7 @@ final class JeegoController
         }
         $kind = $data->kind ?? null;
         if (!is_string($kind) || !self::canReadTask($kind)) {
-            throw new ApiError(404, 'task_not_found', 'Tâche Jeego inconnue.');
+            throw new ApiError(404, 'task_not_found', 'Tâche Jeehost inconnue.');
         }
         return self::respond($response, $data);
     }
@@ -443,11 +443,11 @@ final class JeegoController
             && isset(self::SERVICE_ACTIONS[$matches[1]]);
     }
 
-    private static function requireJeego(Request $request): void
+    private static function requireJeehost(Request $request): void
     {
         Auth::requireAdmin($request);
-        if (!\jeego::isDetected()) {
-            throw new ApiError(404, 'jeego_disabled', 'Ce Jeedom ne fonctionne pas en mode Jeego.');
+        if (!\jeehost::isDetected()) {
+            throw new ApiError(404, 'jeehost_disabled', 'Ce Jeedom ne fonctionne pas en mode Jeehost.');
         }
     }
 
@@ -459,9 +459,9 @@ final class JeegoController
     private static function call(string $path, int $expectedStatus, ?array $body = null, int $timeout = 8): \stdClass
     {
         try {
-            [$status, $data] = \jeego::requestResponse($path, $body, $timeout);
+            [$status, $data] = \jeehost::requestResponse($path, $body, $timeout);
         } catch (\Exception) {
-            throw new ApiError(503, 'jeego_unavailable', 'La connexion à l’API locale Jeego est indisponible.');
+            throw new ApiError(503, 'jeehost_unavailable', 'La connexion à l’API locale Jeehost est indisponible.');
         }
 
         if ($status === $expectedStatus && $data instanceof \stdClass) {
@@ -493,17 +493,17 @@ final class JeegoController
             return new ApiError($status, $code, $message);
         }
         if ($status === 404 && $code === 'not_found') {
-            return new ApiError(503, 'jeego_update_required', 'Cette version de Jeego ne fournit pas encore cette fonctionnalité.');
+            return new ApiError(503, 'jeehost_update_required', 'Cette version de Jeehost ne fournit pas encore cette fonctionnalité.');
         }
         if (in_array($status, [0, 401, 403], true)) {
-            return new ApiError(503, 'jeego_unavailable', 'La connexion à l’API locale Jeego est indisponible.');
+            return new ApiError(503, 'jeehost_unavailable', 'La connexion à l’API locale Jeehost est indisponible.');
         }
         return self::badResponse();
     }
 
     private static function badResponse(): ApiError
     {
-        return new ApiError(502, 'jeego_bad_response', 'Réponse inattendue de l’API locale Jeego.');
+        return new ApiError(502, 'jeehost_bad_response', 'Réponse inattendue de l’API locale Jeehost.');
     }
 
     private static function respond(Response $response, array|\stdClass $data, int $status = 200): Response
