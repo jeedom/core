@@ -22,6 +22,11 @@ require_once __DIR__ . '/../../core/php/core.inc.php';
 class update {
 	/*     * *************************Attributs****************************** */
 
+	public const DEFAULT_CORE_BRANCH = 'master';
+	private const CORE_GITHUB_API = 'https://api.github.com/repos/jeedom/core/';
+	private const CORE_BRANCH_STATUS = 'core::branch::default::status';
+	private const CORE_BRANCH_MESSAGE = 'core::branch::invalid';
+
 	private $id;
 	private $type = 'plugin';
 	private $logicalId;
@@ -143,6 +148,27 @@ class update {
 		}
 	}
 
+	public static function refreshUpdateMessage() {
+		$toUpdate = [];
+		foreach (self::byStatus('update') as $update) {
+			if ($update->getConfiguration('doNotUpdate', 0) == 0) {
+				$toUpdate[] = $update->getLogicalId();
+			}
+		}
+		if (!empty($toUpdate)) {
+			$msg = __('De nouvelles mises à jour sont disponibles', __FILE__) . ' : ' . implode(', ', $toUpdate);
+			$action = '<a href="/index.php?v=d&p=update">' . __('Centre de mise à jour', __FILE__) . '</a>';
+			foreach (message::byPlugin(__CLASS__) as $updateMessage) {
+				if ($updateMessage->getMessage() !== $msg) {
+					$updateMessage->remove();
+				}
+			}
+			message::add(__CLASS__, $msg, $action, 'newUpdate');
+		} else {
+			message::removeAll(__CLASS__);
+		}
+	}
+
 	public static function byId($_id) {
 		$values = array(
 			'id' => $_id,
@@ -212,15 +238,13 @@ class update {
 	}
 
 	public static function nbNeedUpdate() {
-		$value = array(
-			'configuration' => '%"doNotUpdate":"1"%'
-		);
-		$sql = 'SELECT count(*)
-		FROM `update`
-		WHERE `status`="update"
-		AND `configuration` NOT LIKE :configuration';
-		$result = DB::Prepare($sql, $value, DB::FETCH_TYPE_ROW);
-		return $result['count(*)'];
+		$count = 0;
+		foreach (self::byStatus('update') as $update) {
+			if ($update->getConfiguration('doNotUpdate', 0) == 0) {
+				$count++;
+			}
+		}
+		return $count;
 	}
 
 	public static function findNewUpdateObject() {
@@ -362,6 +386,8 @@ class update {
 					}
 				}
 				$this->postInstallUpdate($info);
+			} else {
+				throw new Exception(sprintf(__('La source "%s" est introuvable ou inactive.', __FILE__), $this->getSource()));
 			}
 		}
 		$this->refresh();
@@ -482,15 +508,107 @@ class update {
 		log::add(__CLASS__, 'alert', __("END UPDATE SUCCESS", __FILE__) . "\n");
 	}
 
-	public static function getLastAvailableVersion() {
+	private static function getCoreGithubData(string $_path): array {
 		try {
-			$url = 'https://raw.githubusercontent.com/jeedom/core/' . config::byKey('core::branch', 'core', 'master') . '/core/config/version';
+			$request = new com_http(self::CORE_GITHUB_API . $_path);
+			$request->setUserAgent('jeedom');
+			$request->setNoSslCheck(false);
+			$request->setNoReportError(true);
+			$data = json_decode($request->exec(5, 1), true);
+			return array($request->getHttpCode(), $data);
+		} catch (\Throwable $e) {
+			return array(0, null);
+		}
+	}
+
+	/**
+	 * The configuration menu is paginated by GitHub. It cannot prove a ref is missing.
+	 */
+	public static function getCoreBranchList(): array {
+		$key = 'core::branch::default::list';
+		$cached = (array) cache::byKey($key)->getValue(array());
+		$lists = array();
+		foreach (array('branchs' => 'branches', 'tags' => 'tags') as $keyName => $path) {
+			$items = $cached[$keyName] ?? array();
+			if (!is_array($items) || !isset($items[0])) {
+				list($code, $items) = self::getCoreGithubData($path . '?per_page=100');
+				if ($code !== 200 || !is_string($items[0]['name'] ?? null)) {
+					continue;
+				}
+			}
+			// GitHub responses and older caches contain full objects instead of names.
+			$names = is_array($items[0]) ? array_column($items, 'name') : $items;
+			$lists[$keyName] = array_filter($names, 'is_string');
+		}
+		if ($lists !== $cached) {
+			cache::set($key, $lists, 86400);
+		}
+		return $lists;
+	}
+
+	/**
+	 * Return the remote version and whether the exact ref exists (null if unknown).
+	 * Only a missing version file requires a second request to the GitHub API.
+	 */
+	private static function fetchCoreVersion(string $_branch): array {
+		$ref = (strpos($_branch, 'tag::') === 0) ? 'tags/' . substr($_branch, strlen('tag::')) : 'heads/' . $_branch;
+		if (preg_match('~/(?:\.{0,2})(?:/|$)~', $ref)) {
+			return array(null, null);
+		}
+		$path = implode('/', array_map('rawurlencode', explode('/', $ref)));
+		$url = 'https://raw.githubusercontent.com/jeedom/core/refs/' . $path . '/core/config/version';
+		try {
 			$request_http = new com_http($url);
-			return trim($request_http->exec(30));
+			$request_http->setNoSslCheck(false);
+			$version = trim($request_http->exec(30));
+			if ($request_http->getHttpCode() === 200 && preg_match('/^\d+\.\d+[\w.+-]*$/D', $version)) {
+				return array($version, true);
+			}
+			if ($request_http->getHttpCode() === 404) {
+				list($code, $data) = self::getCoreGithubData('git/ref/' . $path);
+				if ($code === 200 && ($data['ref'] ?? null) === 'refs/' . $ref) {
+					return array(null, true);
+				}
+				if ($code === 404 && in_array($data['message'] ?? null, array('Not Found', 'Reference does not exist'), true)) {
+					return array(null, false);
+				}
+			}
 		} catch (\Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la récuperation de la derniere version de Jeedom, url :', __FILE__) . ' ' . $url . ' => ' . log::exception($e));
 		}
-		return null;
+		return array(null, null);
+	}
+
+	public static function getLastAvailableVersion() {
+		return self::fetchCoreVersion(config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH))[0];
+	}
+
+	/** Read the last confirmed result without making a network request on the health page. */
+	public static function isCoreBranchValid(string $_branch): ?bool {
+		$status = cache::byKey(self::CORE_BRANCH_STATUS)->getValue(array());
+		return ($status['branch'] ?? null) === $_branch ? $status['valid'] : null;
+	}
+
+	public static function getCoreBranchInvalidMessage(): string {
+		return __("La branche ou le tag du core est introuvable. Choisissez une version valide dans Réglages → Système → Configuration → Mises à jour/Market.", __FILE__);
+	}
+
+	private static function updateCoreBranchStatus(?string $_branch, ?bool $_valid): void {
+		if ($_valid !== null) {
+			cache::set(self::CORE_BRANCH_STATUS, array('branch' => $_branch, 'valid' => $_valid), 2 * 86400);
+		} else {
+			$previous = cache::byKey(self::CORE_BRANCH_STATUS)->getValue(array());
+			if ($_branch !== null && ($previous['branch'] ?? $_branch) === $_branch) {
+				return;
+			}
+			cache::delete(self::CORE_BRANCH_STATUS);
+		}
+		$hasMessage = !empty(message::byPluginLogicalId('core', self::CORE_BRANCH_MESSAGE));
+		if ($_valid === false && !$hasMessage) {
+			message::add('core', self::getCoreBranchInvalidMessage(), '', self::CORE_BRANCH_MESSAGE);
+		} elseif ($_valid !== false && $hasMessage) {
+			message::removeAll('core', self::CORE_BRANCH_MESSAGE);
+		}
 	}
 
 	public function checkUpdate() {
@@ -502,9 +620,16 @@ class update {
 			if (config::byKey('update::allowCore', 'core', 1) != 1) {
 				return;
 			}
-			if (config::byKey('core::repo::provider') == 'default') {
-				$this->setRemoteVersion(self::getLastAvailableVersion());
+			if (config::byKey('core::repo::provider') === 'default') {
+				$branch = config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH);
+				list($version, $valid) = self::fetchCoreVersion($branch);
+				self::updateCoreBranchStatus($branch, $valid);
+				if ($valid === null) {
+					return;
+				}
+				$this->setRemoteVersion($version ?? $this->getLocalVersion());
 			} else {
+				self::updateCoreBranchStatus(null, null);
 				$class = 'repo_' . config::byKey('core::repo::provider');
 				if (!method_exists($class, 'versionCore') || config::byKey(config::byKey('core::repo::provider') . '::enable') != 1) {
 					$version = $this->getLocalVersion();
@@ -535,7 +660,7 @@ class update {
 
 	public function preSave() {
 		if ($this->getLogicalId() == '') {
-			throw new Exception(__('Le logical ID ne peut pas être vide', __FILE__));
+			throw new Exception(__("L'identifiant du plugin ne peut pas être vide", __FILE__));
 		}
 		if ($this->getName() == '') {
 			$this->setName($this->getLogicalId());
@@ -543,6 +668,21 @@ class update {
 		$repo = self::listRepo();
 		if ($this->getSource() != 'default' && !isset($repo[$this->getSource()])) {
 			throw new Exception(__('Source de mise à jour invalide : ', __FILE__) . $this->getSource());
+		}
+
+		$allSourceKeys = [
+			'market' => ['market', 'version'],
+			'github' => ['user', 'repository', 'token', 'version'],
+			'url'    => ['url'],
+			'samba'  => ['path'],
+			'file'   => ['path'],
+		];
+		$currentSourceKeys = $allSourceKeys[$this->getSource()] ?? [];
+		$sourceKeys = array_unique(array_merge(...array_values($allSourceKeys)));
+		foreach ($sourceKeys as $key) {
+			if (!in_array($key, $currentSourceKeys, true)) {
+				$this->setConfiguration($key, null);
+			}
 		}
 	}
 

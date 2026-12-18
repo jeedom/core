@@ -2036,6 +2036,35 @@ div.eqLogic-widget.editingMode .panelLink {
   }
 
   /* administration */
+  .marketConnectionStatus,
+  .marketConnectionControls,
+  .marketConnectionFormActions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .marketConnectionStatus {
+    margin-bottom: 8px;
+  }
+  .marketConnectionStatus [data-market-login],
+  .marketConnectionForm strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .marketConnectionForm {
+    display: grid;
+    gap: 16px;
+    padding: 12px;
+  }
+  .marketConnectionForm label {
+    display: block;
+    margin-bottom: 6px;
+  }
+  .marketConnectionFormActions {
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
   #div_commandResult > table > thead {
     position: sticky;
     top: 0;
@@ -4163,6 +4192,10 @@ div.eqLogic-widget.editingMode .panelLink {
     ry: var(--border-radius);
     stroke: transparent;
   }
+  div.chartContainer .highcharts-button > span {
+    left: 7.5px !important;
+    top: 5px !important;
+  }
   div.chartContainer .highcharts-button.highcharts-button-pressed > rect,
   div.chartContainer .highcharts-button.highcharts-button-pressed span {
     stroke: transparent;
@@ -4205,9 +4238,6 @@ div.eqLogic-widget.editingMode .panelLink {
   .highcharts-tooltip .highcharts-tooltip-box text tspan {
     fill: rgb(var(--contrast-color)) !important;
     font-weight: 400 !important;
-  }
-  .highcharts-tooltip .highcharts-shadow {
-    display: none;
   }
   .highcharts-label.highcharts-point path {
     fill: var(--btnEq-default-color) !important;
@@ -5021,7 +5051,7 @@ div.eqLogic-widget.editingMode .panelLink {
     }
     table.ui-table-reflow.table-condensed tbody tr {
       display: table;
-      flex: 0 1 150px;
+      flex: 150px;
       margin: 2px;
       margin-bottom: 22px !important;
     }

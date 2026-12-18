@@ -36,6 +36,100 @@ if (!jeeFrontEnd.administration) {
         jeeFrontEnd.modifyWithoutSave = false
       }, 500)
     },
+    securityUpdates: function(operation = 'status') {
+      const panel = document.getElementById('div_securityUpdates')
+      if (!panel || panel.disabled) return
+      panel.disabled = true
+      const status = panel.querySelector('[data-status]')
+      const poll = () => {
+        if (!panel.isConnected) return
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', poll, { once: true })
+        } else if (!panel.isVisible()) {
+          const observer = new ResizeObserver(() => {
+            if (!panel.isVisible()) return
+            observer.disconnect()
+            poll()
+          })
+          observer.observe(panel)
+        } else {
+          request('status')
+        }
+      }
+      const request = action => jeedom.securityUpdates({
+        operation: action,
+        confirmed: action !== 'status',
+        global: false,
+        error: error => {
+          panel.disabled = false
+          status.textContent = error.message
+        },
+        success: data => {
+          if (!panel.isConnected) return
+          if (data.busy) {
+            status.textContent = '{{Configuration en cours…}}'
+            setTimeout(poll, 2000)
+            return
+          }
+          panel.disabled = false
+          this.updateSecurityPanel(panel, data, operation)
+        }
+      })
+      request(operation)
+    },
+    updateSecurityPanel: function(panel, data, operation) {
+      const field = name => panel.querySelector('[data-' + name + ']')
+      const status = field('status')
+      if (!data.supported) {
+        status.textContent = '{{Disponible sur Debian avec systemd et sudo.}}'
+        panel.querySelectorAll('[data-operation="enable"], [data-operation="disable"]').forEach(button => button.classList.add('hidden'))
+        return
+      }
+      status.textContent = data.active ? '{{Active}}' : (data.enabled ? '{{Configuration incomplète ou planification inactive}}' : '{{Désactivée}}')
+      panel.querySelector('[data-operation="enable"]').classList.toggle('hidden', data.active)
+      panel.querySelector('[data-operation="disable"]').classList.toggle('hidden', !data.enabled)
+      field('external').classList.toggle('hidden', !data.enabled || data.managed)
+      field('history').classList.toggle('hidden', !data.enabled && !data.lastRun)
+      const date = stamp => stamp ? new Date(stamp * 1000).toLocaleString() : '{{Aucun passage enregistré}}'
+      field('lists').textContent = date(data.lastUpdate)
+      field('run').textContent = date(data.lastRun)
+      field('count').textContent = data.packages ?? '{{Indisponible}}'
+      field('lists').classList.toggle('text-danger', data.listsLate)
+      field('run').classList.toggle('text-danger', data.runLate)
+      field('late').classList.toggle('hidden', !data.listsLate && !data.runLate)
+      field('reboot').classList.toggle('hidden', !data.reboot)
+      field('reboot-recommended').classList.toggle('hidden', !data.rebootRecommended)
+      if ((operation === 'enable' && (!data.active || !data.managed)) || (operation === 'disable' && data.enabled)) {
+        jeedomUtils.showAlert({ message: '{{Échec de la configuration. Vérifiez la présence du dépôt Debian Security et consultez le journal système de jeedom-security-updates.service.}}', level: 'danger' })
+      }
+    },
+    updateMarketConnection: function(state) {
+      const container = document.getElementById('div_marketConnection')
+      if (!container) return
+      const connected = state.connected === true
+      container.dataset.connected = connected ? '1' : '0'
+      const label = container.querySelector('[data-market-state]')
+      label.textContent = connected ? '{{Connecté}}' : '{{Déconnecté}}'
+      label.classList.toggle('label-success', connected)
+      label.classList.toggle('label-default', !connected)
+      container.querySelector('[data-market-login]').textContent = state.login || ''
+      container.querySelectorAll('[data-market-action]').forEach(button => {
+        if (button.dataset.marketAction === 'connect' ? connected : !connected) {
+          button.unseen()
+        } else {
+          button.seen()
+        }
+        button.disabled = false
+      })
+      document.querySelector('.testRepoConnection[data-repo="market"]')?.classList.toggle('disabled', !connected)
+    },
+    refreshMarketConnection: function() {
+      if (!document.getElementById('div_marketConnection')) return
+      jeedom.repo.marketStatus({
+        global: false,
+        success: state => this.updateMarketConnection(state)
+      })
+    },
     initSearchLinks: function() {
       document.querySelectorAll('#searchResult a[role="searchTabLink"]').forEach(_search => {
         _search.addEventListener('click', function(event) {
@@ -274,6 +368,36 @@ if (!jeeFrontEnd.administration) {
       })
     },
     //-> cache
+    repairApt: function(button, confirmation = '') {
+      button.disabled = true
+      jeedom.systemRepairApt({
+        confirmation: confirmation,
+        error: function(error) {
+          button.disabled = false
+          jeedomUtils.showAlert({ message: error.message, level: 'danger' })
+        },
+        success: function(data) {
+          button.disabled = false
+          if (confirmation) {
+            jeeDialog.dialog({
+              id: 'jee_modal2',
+              title: '{{Déblocage APT}}',
+              contentUrl: 'index.php?v=d&modal=log.display&log=apt_repair'
+            })
+            return
+          }
+          let message = '{{Aucun verrou APT actif. Terminer la configuration des paquets en attente ?}}'
+          if (data.process !== 'idle') {
+            const duration = Math.floor(data.duration / 60) + ' min ' + (data.duration % 60) + ' s'
+            message = data.process + ' {{est actif depuis}} ' + duration + ' {{et détient un verrou APT.}}<br><br>'
+            message += '{{Confirmez uniquement si cette opération ne progresse plus. Demander son arrêt puis terminer la configuration des paquets en attente ?}}'
+          }
+          jeeDialog.confirm(message, function(confirmed) {
+            if (confirmed) jeeP.repairApt(button, data.confirmation)
+          })
+        }
+      })
+    },
     flushCache: function() {
       jeedom.cache.flush({
         error: function(error) {
@@ -393,6 +517,7 @@ if (!jeeFrontEnd.administration) {
         },
         success: function(data) {
           document.getElementById('config').setJeeValues(data, '.configKey')
+          jeeP.refreshMarketConnection()
           //document.querySelector('.configKey[data-l1key="market::allowDNS"]')?.triggerEvent('change')
           //document.querySelector('.configKey[data-l1key="ldap:enable"]').triggerEvent('change')
           jeeP.loadActionOnMessage()
@@ -455,6 +580,7 @@ if (!jeeFrontEnd.administration) {
                 window.location.reload(true)
               } else {
                 document.getElementById('config').setJeeValues(data, '.configKey')
+                jeeP.refreshMarketConnection()
                 jeeP.loadActionOnMessage()
                 jeeFrontEnd.modifyWithoutSave = false
                 setTimeout(function() {
@@ -481,6 +607,7 @@ jeeFrontEnd.administration.init()
 document.getElementById('in_searchConfig').addEventListener('keyup', function(event) {
   var search = this.value
   var resultDiv = document.getElementById('searchResult')
+  const hadSecurityUpdates = resultDiv.querySelector('#div_securityUpdates')
 
   //place back found els with unique span id to place them back to right place. Avoid cloning els to not break saveConfig().
   document.querySelectorAll('span[searchId]').forEach(_span => {
@@ -545,6 +672,7 @@ document.getElementById('in_searchConfig').addEventListener('keyup', function(ev
     }
   })
   jeedomUtils.dateTimePickerInit()
+  if (!hadSecurityUpdates && resultDiv.querySelector('#div_securityUpdates')) jeeP.securityUpdates()
   jeeP.initSearchLinks()
   jeedomUtils.initTooltips()
 })
@@ -723,6 +851,7 @@ document.getElementById('interfacetab').addEventListener('click', function(event
 */
 document.getElementById('tablist').addEventListener('click', function(event) {
   var _target = null
+  if (event.target.closest('[data-target="#ostab"]')) jeeP.securityUpdates()
   if (_target = event.target.closest('#bt_networkTab')) {
     var tableBody = document.getElementById('networkInterfacesTable').tBodies[0]
     if (tableBody.children.length == 0) {
@@ -1113,50 +1242,6 @@ document.getElementById('summarytab').addEventListener('change', function(event)
 */
 document.getElementById('eqlogictab').addEventListener('click', function(event) {
   var _target = null
-  if (_target = event.target.closest('#bt_influxDelete')) {
-    jeeDialog.confirm('{{Êtes-vous sûr de vouloir supprimer la base d\'InfluxDB}}', function(result) {
-      if (result) {
-        jeedom.cmd.dropDatabaseInflux({
-          error: function(error) {
-            jeedomUtils.showAlert({
-              message: error.message,
-              level: 'danger'
-            })
-          },
-          success: function(data) {
-            jeedomUtils.showAlert({
-              message: '{{Action envoyée avec succés}}',
-              level: 'success'
-            })
-          }
-        })
-      }
-    })
-    return
-  }
-
-  if (_target = event.target.closest('#bt_influxHistory')) {
-    jeeDialog.confirm('{{Êtes-vous sûr de vouloir envoyer tout l\'historique de toutes les commandes avec push InfluxDB. Cela sera programmé et effectué en tâche de fond dans une minute et pourra être long selon le nombre de commandes.}}', function(result) {
-      if (result) {
-        jeedom.cmd.historyInfluxAll({
-          error: function(error) {
-            jeedomUtils.showAlert({
-              message: error.message,
-              level: 'danger'
-            })
-          },
-          success: function(data) {
-            jeedomUtils.showAlert({
-              message: '{{Programmation envoyée avec succés}}',
-              level: 'success'
-            })
-          }
-        })
-      }
-    })
-    return
-  }
-
   if (_target = event.target.closest('#bt_removeHistoryInFutur')) {
     jeedom.history.removeHistoryInFutur({
       error: function(error) {
@@ -1292,10 +1377,57 @@ document.getElementById('securitytab').addEventListener('change', function(event
 /**************************UPDATES / MARKET***********************************/
 /*Events delegations
 */
+document.getElementById('div_marketConnection')?.addEventListener('marketConnectionChanged', event => {
+  jeeFrontEnd.administration.updateMarketConnection(event.detail)
+})
 document.getElementById('updatetab').addEventListener('click', function(event) {
   var _target = null
+  if (_target = event.target.closest('[data-market-action]')) {
+    if (_target.disabled) return
+    const container = document.getElementById('div_marketConnection')
+    container.querySelectorAll('button').forEach(button => { button.disabled = true })
+    const failed = function(error) {
+      container.querySelectorAll('button').forEach(button => { button.disabled = false })
+      jeedomUtils.showAlert({ message: error.message, level: 'danger' })
+    }
+    if (_target.dataset.marketAction === 'disconnect') {
+      jeedom.repo.disconnectMarket({
+        error: failed,
+        success: function(state) {
+          jeeFrontEnd.administration.updateMarketConnection(state)
+          jeedomUtils.showAlert({
+            message: state.revoked ? '{{Compte Market déconnecté}}' : '{{Compte déconnecté de ce Jeedom. La révocation de la session sur le Market n’a pas pu être confirmée.}}',
+            level: state.revoked ? 'success' : 'warning'
+          })
+        }
+      })
+      return
+    }
+    jeedom.config.save({
+      configuration: {
+        'market::address': document.querySelector('.configKey[data-l1key="market::address"]').jeeValue(),
+        'market::no_ssl_verify': document.querySelector('.configKey[data-l1key="market::no_ssl_verify"]').jeeValue()
+      },
+      error: failed,
+      success: function() {
+        container.querySelectorAll('button').forEach(button => { button.disabled = false })
+        jeeFrontEnd.administration.refreshMarketConnection()
+        jeeDialog.dialog({
+          id: 'md_marketConnection',
+          title: '{{Connexion au Market}}',
+          width: Math.min(520, window.innerWidth * 0.94),
+          height: Math.min(440, window.innerHeight * 0.9),
+          contentUrl: 'index.php?v=d&modal=market.connection',
+          onClose: function() { jeeDialog.get('#md_marketConnection').destroy() }
+        })
+      }
+    })
+    return
+  }
+
   if (_target = event.target.closest('.testRepoConnection')) {
     var repo = _target.getAttribute('data-repo')
+    if (_target.classList.contains('disabled')) return
     jeedom.config.save({
       configuration: document.getElementById('config').getJeeValues('.configKey')[0],
       error: function(error) {
@@ -1319,12 +1451,16 @@ document.getElementById('updatetab').addEventListener('click', function(event) {
             jeedom.repo.test({
               repo: repo,
               error: function(error) {
+                if (repo == 'market') jeeFrontEnd.administration.refreshMarketConnection()
                 jeedomUtils.showAlert({
                   message: error.message,
                   level: 'danger'
                 })
               },
               success: function(data) {
+                if (repo == 'market') {
+                  jeeFrontEnd.administration.refreshMarketConnection()
+                }
                 jeedomUtils.showAlert({
                   message: '{{Test réussi}}',
                   level: 'success'
@@ -1348,7 +1484,7 @@ document.getElementById('updatetab').addEventListener('click', function(event) {
         })
       },
       success: function(data) {
-        window.location.reload();
+        window.location.reload()
       }
     })
   }
@@ -1447,6 +1583,20 @@ document.getElementById('apitab').addEventListener('click', function(event) {
 /**************************OSDB***********************************/
 /*Events delegations
 */
+if (window.location.hash === '#ostab' || document.getElementById('ostab').classList.contains('active')) jeeP.securityUpdates()
+document.getElementById('div_securityUpdates')?.addEventListener('click', function(event) {
+  const button = event.target.closest('[data-operation]')
+  if (!button) return
+  const operation = button.dataset.operation
+  if (operation === 'status') return jeeP.securityUpdates()
+  const warning = operation === 'enable'
+    ? '{{Jeedom va modifier la configuration APT de toute la machine pour installer chaque jour les correctifs de sécurité Debian. Les dépôts tiers seront exclus. Des services peuvent redémarrer et vos automatismes peuvent être interrompus. La box ne redémarrera pas automatiquement. Vérifiez que vous disposez d’une sauvegarde récente. Activer maintenant ?}}'
+    : '{{Désactiver les installations automatiques par APT sur toute la machine, y compris celles configurées par l’image ou un administrateur ? Vous devrez appliquer les correctifs manuellement.}}'
+  jeeDialog.confirm(warning, confirmed => {
+    if (confirmed) jeeP.securityUpdates(operation)
+  })
+})
+
 document.getElementById('ostab').addEventListener('click', function(event) {
   var _target = null
   if (_target = event.target.closest('#bt_cleanFileSystemRight')) {
@@ -1510,6 +1660,11 @@ document.getElementById('ostab').addEventListener('click', function(event) {
       title: "{{Vérification des packages}}",
       contentUrl: 'index.php?v=d&modal=package.check'
     })
+    return
+  }
+
+  if (_target = event.target.closest('#bt_repairApt')) {
+    jeeP.repairApt(_target)
     return
   }
 

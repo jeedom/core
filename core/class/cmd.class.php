@@ -99,7 +99,7 @@ class cmd {
 	/** @var array<string, string> Template array */
 	protected static $_templateArray = array();
 
-	/** @var array<string, int|string> Unit conversion mapping */
+	/** @var array<string, array<int|string>> Unit conversion mapping */
 	protected static $_unite_conversion = array(
 		's' => array(60, 's', 'min', 'h'),
 		'W' => array(1000, 'W', 'kW', 'MW'),
@@ -1506,6 +1506,10 @@ class cmd {
 				}
 				if (is_array($_values) && count($_values) > 0) {
 					foreach ($_values as $key => $value) {
+						// An ask passes its possible answers as an array, which can't replace a tag
+						if (is_array($value)) {
+							continue;
+						}
 						foreach ($options as &$option) {
 							if (!is_array($option)) {
 								$option = str_replace('#' . $key . '#', $value, $option);
@@ -1641,8 +1645,8 @@ class cmd {
 		try {
 			if ($_options !== null && $_options !== '') {
 				$options = self::cmdToValue($_options);
-				if (is_json($_options)) {
-					$options = json_decode($_options, true);
+				if (is_json($options)) {
+					$options = json_decode($options, true);
 				}
 			} else {
 				$options = null;
@@ -1688,7 +1692,7 @@ class cmd {
 			}
 			$this->postExecCmd($options);
 			$usage = $this->getCache(array('usage::automation', 'usage::ui'));
-			if (isset($_options['user_login'])) {
+			if (isset($options['user_login'])) {
 				$usage['usage::ui'] = ($usage['usage::ui'] === '') ? 0 : $usage['usage::ui'];
 				$this->setCache('usage::ui', $usage['usage::ui'] + 1);
 			} else {
@@ -1826,7 +1830,7 @@ class cmd {
 			if ($widgetHelp == '') {
 				return '<em>' . __('Aucun paramètre optionnel disponible.', __FILE__) . '</em>';
 			} else {
-				$widgetHelp = strip_tags($widgetHelp, '<div>');
+				$widgetHelp = utils::sanitizeHtml($widgetHelp, array('div'));
 				if ($isCorewidget) {
 					return translate::exec($widgetHelp, 'core/template/' . $_version . '/' . $widget['widgetName'] . '.html');
 				} else {
@@ -1932,8 +1936,12 @@ class cmd {
 					if (!isset($test['state_dark'])) {
 						$test['state_dark'] = '';
 					}
-					$test['state_light'] = str_replace(array('#value#', '#state#', '#unite#', '#raw_unite#'), array('"+_options.value+"', '"+_options.display_value+"', '"+_options.unit+"', '"+_options.raw_unit+"'), str_replace('"', "'", $test['state_light']));
-					$test['state_dark'] = str_replace(array('#value#', '#state#', '#unite#', '#raw_unite#'), array('"+_options.value+"', '"+_options.display_value+"', '"+_options.unit+"', '"+_options.raw_unit+"'), str_replace('"', "'", $test['state_dark']));
+					// Conditions keep the raw value. A string inserted into the icon is display HTML.
+					$stateValue = $this->getSubType() == 'string' ? '"+_options.display_value+"' : '"+_options.value+"';
+					$stateTags = array('#value#', '#state#', '#unite#', '#raw_unite#');
+					$stateValues = array($stateValue, '"+_options.display_value+"', '"+_options.unit+"', '"+_options.raw_unit+"');
+					$test['state_light'] = str_replace($stateTags, $stateValues, str_replace('"', "'", $test['state_light']));
+					$test['state_dark'] = str_replace($stateTags, $stateValues, str_replace('"', "'", $test['state_dark']));
 					$test['operation'] = str_replace('"', "'", str_replace('#value#', '_options.value', $test['operation']));
 
 					//ltrim avoid js variable starting with # error
@@ -1967,9 +1975,6 @@ class cmd {
 		if (!isset(self::$_templateArray[$_version . '::' . $template_name])) {
 			$template = getTemplate('core', $_version, $template_name);
 			if ($template == '') {
-				if (config::byKey('active', 'widget') == 1) {
-					$template = getTemplate('core', $_version, $template_name, 'widget');
-				}
 				$template = getTemplate('core', $_version, $template_name, $this->getEqType());
 				if ($template == '') {
 					foreach (plugin::listPlugin(true) as $plugin) {
@@ -2049,6 +2054,19 @@ class cmd {
 			$val = -$val;
 		}
 		return array($val, $div);
+	}
+
+	private static function widgetStringHtml($_value) {
+		// During an upgrade utils may still be the class loaded by the previous Core.
+		$html = method_exists('utils', 'sanitizeHtml') ? utils::sanitizeHtml($_value) : htmlspecialchars((string) $_value, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+		return str_replace(array("\r\n", "\r", "\n"), '<br/>', $html);
+	}
+
+	// String widgets embed these values in an inline script. Keep the JSON quotes
+	// and prevent later template substitutions from changing the encoded value.
+	private static function widgetStringJson($_value) {
+		$json = json_encode((string) $_value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE);
+		return str_replace('#', '\u0023', $json);
 	}
 
 	/**
@@ -2152,14 +2170,19 @@ class cmd {
 			if (!isset($replace['#state#'])) {
 				$replace['#state#'] = $replace['#value#'];
 			}
-			if ($this->getSubType() == 'string') {
-				$replace['#value#'] = str_replace("\n", '<br/>', addslashes($replace['#value#']));
-			}
 			if (method_exists($this, 'formatValueWidget')) {
 				$replace['#state#'] = $this->formatValueWidget($replace['#state#']);
 			}
-
-			$replace['#state#'] = str_replace(array("\'", "'", "\n"), array("'", "\'", '<br/>'), $replace['#state#']);
+			if ($this->getSubType() == 'string') {
+				$replace['#value_json#'] = self::widgetStringJson($replace['#value#']);
+				$replace['#state_html#'] = self::widgetStringHtml($replace['#state#']);
+				$replace['#state_json#'] = self::widgetStringJson($replace['#state_html#']);
+				// Keep the existing placeholders for third-party templates.
+				$replace['#value#'] = str_replace(array("\r\n", "\r", "\n"), '<br/>', addslashes($replace['#value#']));
+				$replace['#state#'] = addcslashes($replace['#state_html#'], "\\'");
+			} else {
+				$replace['#state#'] = str_replace(array("\'", "'", "\n"), array("'", "\'", '<br/>'), $replace['#state#']);
+			}
 			$replace['#collectDate#'] = $this->getCollectDate();
 			$replace['#valueDate#'] = $this->getValueDate();
 			$replace['#alertLevel#'] = $this->getCache('alertLevel', 'none');
@@ -2324,6 +2347,9 @@ class cmd {
 		if (method_exists($this, 'formatValueWidget')) {
 			$display_value = $this->formatValueWidget($display_value);
 		}
+		if ($this->getSubType() == 'string') {
+			$display_value = self::widgetStringHtml($display_value);
+		}
 		if ($repeat && $this->getConfiguration('repeatEventManagement', 'never') == 'never') {
 			$this->addHistoryValue($value, $this->getCollectDate());
 			event::adds('cmd::update', array(array('cmd_id' => $this->getId(), 'value' => (strlen($value) < 3096) ? $value : substr($value, 0, 3096), 'display_value' => (strlen($display_value) < 3096) ? $display_value :  substr($display_value, 0, 3096), 'unit' => $unit, 'raw_unit' => $raw_unit, 'valueDate' => $this->getValueDate(), 'collectDate' => $this->getCollectDate())));
@@ -2391,7 +2417,6 @@ class cmd {
 				$timeline->save();
 			}
 			$this->pushUrl($value);
-			$this->pushInflux($value);
 			if ($this->getGeneric_type() == 'BATTERY' && $this->getUnite() == '%') {
 				$this->getEqLogic()->batteryStatus($value);
 			}
@@ -2687,233 +2712,6 @@ class cmd {
 	}
 
 	/**
-	 * Compute InfluxDB data point
-	 *
-	 * @param mixed $_value Value to store
-	 * @param string $_timestamp Optional timestamp
-	 * @return \InfluxDB\Point|'' InfluxDB point or empty string
-	 */
-	public function computeInfluxData($_value, $_timestamp = '') {
-		$point = '';
-		try {
-			$cmdname = $this->getHumanName();
-			$name = $this->getName();
-			$eqLogic = $this->getEqLogic();
-			$eqLogicName = $eqLogic->getName();
-			$object = $eqLogic->getObject()->getName();
-			$plugin = $eqLogic->getEqType_name();
-			if ($this->getConfiguration('influx::namecmd', '') != '') {
-				$name = $this->getConfiguration('influx::namecmd');
-			}
-			if ($this->getConfiguration('influx::nameEq', '') != '') {
-				$eqLogicName = $this->getConfiguration('influx::nameEq');
-			}
-			$valName = $this->getConfiguration('influx::nameVal', '');
-			$cleanName = str_replace(',', '\,', str_replace(' ', '\ ', $name));
-			$genericType = $this->getGeneric_type();
-			$genericName = 'Aucun';
-			if ($genericType != '') {
-				$genericName = jeedom::getConfiguration('cmd::generic_type')[$this->getGeneric_type()]['name'];
-			}
-			$subtype = $this->getSubType();
-			if ($subtype == 'numeric') {
-				$value = floatval($_value);
-			} else if ($subtype == 'binary') {
-				$value = intval($_value);
-			} else {
-				$value = $_value;
-			}
-			$tagArray = array(
-				'box' => config::byKey('name', 'core'),
-				'location' => $object,
-				'equipement' => $eqLogicName,
-				'plugin' => $plugin,
-				'cmd' => $cmdname,
-				'cmdId' => $this->getId(),
-				'cmdname' => $this->getName(),
-				'genericType' => $genericName
-			);
-			$valueArray = [];
-			if ($valName != '') {
-				$valueArray[$valName] = $value;
-				$value = null;
-			}
-			if ($_timestamp == '') {
-				$point = new InfluxDB\Point($cleanName, $value, $tagArray, $valueArray);
-			} else {
-				$point = new InfluxDB\Point($cleanName, $value, $tagArray, $valueArray, $_timestamp);
-			}
-			log::add('cmd', 'debug', 'Push influx for ' . $this->getHumanName() . ' : ' .  json_encode($tagArray, true));
-		} catch (Exception $e) {
-			log::add('cmd', 'error', __('Erreur computing influx sur :', __FILE__) . ' ' . ' commande : ' . $this->getHumanName() . ' => ' . log::exception($e));
-		}
-		return $point;
-	}
-
-	/**
-	 * Get InfluxDB connection
-	 *
-	 * @param int|null $_cmdId Command ID
-	 * @return \InfluxDB\Database|string|void InfluxDB connection
-	 */
-	public static function getInflux($_cmdId = null) {
-		try {
-			if ($_cmdId) {
-				$cmd = cmd::byId($_cmdId);
-				$enabled = $cmd->getConfiguration('influx::enable');
-				if (!$enabled) {
-					return;
-				}
-			}
-			$url = config::byKey('cmdInfluxURL');
-			$port = config::byKey('cmdInfluxPort');
-			$base = config::byKey('cmdInfluxTable');
-			$user = config::byKey('cmdInfluxUser', 'core', '');
-			$pass = config::byKey('cmdInfluxPass', 'core', '');
-			if ($url == '' || $port == '') {
-				return;
-			}
-			if ($base == '') {
-				$base = 'Jeedom';
-			}
-			if ($user == '') {
-				$client = new InfluxDB\Client($url, $port);
-			} else {
-				$client = new InfluxDB\Client($url, $port, $user, $pass);
-			}
-			$database = $client->selectDB($base);
-			if (!$database->exists()) {
-				$database->create();
-			}
-			return $database;
-		} catch (Exception $e) {
-			log::add('cmd', 'error', __('Erreur get influx database :', __FILE__) . ' ' . ' => ' . log::exception($e));
-		}
-		return '';
-	}
-
-	/**
-	 * Push value to InfluxDB
-	 *
-	 * @param mixed $_value Value to push
-	 * @return void
-	 */
-	public function pushInflux($_value = null) {
-		try {
-			$database = cmd::getInflux($this->getId());
-			if ($database == '') {
-				return;
-			}
-			if ($_value === null) {
-				$_value = $this->execCmd();
-			}
-			$point = $this->computeInfluxData($_value);
-			$result = $database->writePoints(array($point), 's');
-		} catch (Exception $e) {
-			log::add('cmd', 'error', __('Erreur push influx sur :', __FILE__) . ' ' . ' commande : ' . $this->getHumanName() . ' => ' . log::exception($e));
-		}
-		return;
-	}
-
-	public static function dropInfluxDatabase() {
-		try {
-			$database = cmd::getInflux();
-			if ($database == '') {
-				return;
-			}
-			$database->drop();
-		} catch (Exception $e) {
-			log::add('cmd', 'error', __('Erreur delete influx sur :', __FILE__) . ' ' . ' => ' . log::exception($e));
-		}
-		return;
-	}
-
-	/**
-	 * Drop InfluxDB database
-	 *
-	 * @return void
-	 */
-	public function dropInflux() {
-		try {
-			$database = cmd::getInflux($this->getId());
-			if ($database == '') {
-				return;
-			}
-			$query = 'DROP SERIES WHERE cmdId=\'' . $this->getId() . '\'';
-			$result = $database->query($query);
-			log::add('cmd', 'debug', 'Delete influx for ' . $this->getHumanName());
-		} catch (Exception $e) {
-			log::add('cmd', 'error', __('Erreur delete influx sur :', __FILE__) . ' ' . ' commande : ' . $this->getHumanName() . ' => ' . log::exception($e));
-		}
-		return;
-	}
-
-	public static function sendHistoryInflux($_params) {
-		$cmds = array();
-		if ($_params['cmd_id'] == 'all') {
-			foreach (cmd::byTypeSubType('info') as $cmd) {
-				if ($cmd->getConfiguration('influx::enable', false)) {
-					$cmds[] = $cmd;
-				}
-			}
-		} else {
-			$cmds[] = cmd::byId($_params['cmd_id']);
-		}
-		try {
-			foreach ($cmds as $cmd) {
-				log::add('cmd', 'info', __('Envoie de l\'historique à influx :', __FILE__) . ' ' . ' commande : ' . $cmd->getHumanName());
-				$database = cmd::getInflux($cmd->getId());
-				if ($database == '') {
-					return;
-				}
-				$oldest = $cmd->getOldest();
-				$begin = date('Y-m-d H:i:s', strtotime('-60 days'));
-				$now = date('Y-m-d H:i:s');
-				if (count($oldest) > 0) {
-					$begin = date('Y-m-d H:i:s', strtotime($oldest[0]->getDatetime()));
-				}
-				$end = $begin;
-				while ($end < date('Y-m-d H:i:s', strtotime($now . ' +60 days'))) {
-					$points = array();
-					$history = $cmd->getHistory($begin, $end);
-					foreach ($history as $point) {
-						$value = $point->getValue();
-						$timestamp = strtotime($point->getDatetime());
-						$points[] = $cmd->computeInfluxData($value, $timestamp);
-					}
-					$array_points = array_chunk($points, 10000);
-					foreach ($array_points as $point) {
-						$database->writePoints($point, 's');
-					}
-					$begin = $end;
-					$end = date('Y-m-d H:i:s', strtotime($begin . ' +60 days'));
-				}
-			}
-		} catch (Exception $e) {
-			log::add('cmd', 'error', __('Erreur history influx sur :', __FILE__) . ' ' . ' commande : ' . $cmd->getHumanName() . ' => ' . log::exception($e));
-		}
-	}
-
-	/**
-	 * @param string|int $_type 'all' for all cmd, cmd id for specific cmd
-	 * @return void
-	 */
-	public static function historyInflux($_type = 'all') {
-		$cron = new cron();
-		$cron->setClass('cmd');
-		$cron->setFunction('sendHistoryInflux');
-		if ($_type == 'all') {
-			$cron->setOption(array('cmd_id' => 'all'));
-		} else {
-			$cron->setOption(array('cmd_id' => intval($_type)));
-		}
-		$cron->setLastRun(date('Y-m-d H:i:s'));
-		$cron->setOnce(1);
-		$cron->setSchedule(cron::convertDateToCron(strtotime("now") + 60));
-		$cron->save();
-	}
-
-	/**
 	 * Generate API URL for ask response
 	 *
 	 * @param string $_response Response value
@@ -2983,13 +2781,48 @@ class cmd {
 	 * @return void
 	 */
 	public function addHistoryValue($_value, $_datetime = '') {
-		if ($this->getIsHistorized() == 1 && ($_value === null || ($_value !== '' && $this->getType() == 'info' && $_value <= $this->getConfiguration('maxValue', $_value) && $_value >= $this->getConfiguration('minValue', $_value)))) {
-			$history = new history();
-			$history->setCmd_id($this->getId());
-			$history->setValue($_value);
-			$history->setDatetime($_datetime);
-			return $history->save($this);
+		if ($this->getType() != 'info' || $this->getIsHistorized() != 1) {
+			return;
 		}
+		if ($_value === null || $_value === '' || $_value < $this->getConfiguration('minValue', $_value) || $_value > $this->getConfiguration('maxValue', $_value)) {
+			return;
+		}
+
+		$retentionMode = $this->getConfiguration('historyRetentionMode', 'none');
+		if ($retentionMode !== 'none') {
+			$ts = ($_datetime !== '') ? strtotime($_datetime) : time();
+			$dayEnd = date('Y-m-d 23:59:59', $ts);
+
+			switch ($retentionMode) {
+				case 'current_day':
+					history::removes($this->getId(), date('Y-m-d 00:00:00', $ts), $dayEnd);
+					break;
+
+				case 'current_day_keep_first':
+					$histories = $this->getHistory(date('Y-m-d 00:00:00', $ts), $dayEnd);
+					if (count($histories) > 1) {
+						history::removes($this->getId(), date('Y-m-d H:i:s', strtotime($histories[0]->getDatetime()) + 1), $dayEnd);
+					}
+					break;
+
+				case 'current_month':
+					history::removes($this->getId(), date('Y-m-01 00:00:00', $ts), $dayEnd);
+					break;
+
+				case 'current_month_keep_first':
+					$histories = $this->getHistory(date('Y-m-01 00:00:00', $ts), $dayEnd);
+					if (count($histories) > 1) {
+						history::removes($this->getId(), date('Y-m-d H:i:s', strtotime($histories[0]->getDatetime()) + 1), $dayEnd);
+					}
+					break;
+			}
+		}
+
+		$history = new history();
+		$history->setCmd_id($this->getId());
+		$history->setValue($_value);
+		$history->setDatetime($_datetime);
+		$history->save($this);
 	}
 
 	/**
@@ -3258,10 +3091,6 @@ class cmd {
 			'actionCodeAccess' => '',
 			'alert::messageReturnBack' => '',
 			'interact::auto::disable' => '',
-			'influx::enable' => '',
-			'influx::namecmd' => '',
-			'influx::nameEq' => '',
-			'influx::nameVal' => '',
 		];
 
 		$migrateAlertValues = [

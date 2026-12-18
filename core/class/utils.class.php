@@ -117,9 +117,9 @@ class utils {
 				$method = 'set' . ucfirst($key);
 				if (method_exists($_object, $method)) {
 					$function = new ReflectionMethod($_object, $method);
-					$value = is_json($value, $value);
+					$value = ($value === null) ? null : is_json($value, $value);
 					if (is_array($value)) {
-						if ($function->getNumberOfRequiredParameters() == 2) {
+						if (in_array($function->getNumberOfRequiredParameters(), array(2, 3), true)) {
 							foreach ($value as $arrayKey => $arrayValue) {
 								if (is_array($arrayValue)) {
 									if ($function->getNumberOfRequiredParameters() == 3) {
@@ -233,6 +233,7 @@ class utils {
 			}
 			if (empty($_attr)) {
 				if (is_array($_key)) {
+					$return = array();
 					foreach ($_key as $key) {
 						$return[$key] = $_default;
 					}
@@ -287,7 +288,7 @@ class utils {
 		if ($plaintext == '') {
 			return $plaintext;
 		}
-		if (strpos($plaintext, 'crypt:') !== false) {
+		if (strpos($plaintext, 'crypt:') === 0) {
 			return $plaintext;
 		}
 		if ($password == null) {
@@ -315,10 +316,10 @@ class utils {
 		if ($password == null) {
 			$password = self::getEncryptionPassword();
 		}
-		if (strpos($ciphertext, 'crypt:') === false) {
+		if (strpos($ciphertext, 'crypt:') !== 0) {
 			return $ciphertext;
 		}
-		$ciphertext = base64_decode(str_replace('crypt:', '', $ciphertext));
+		$ciphertext = base64_decode(substr($ciphertext, 6));
 		if (!hash_equals(hash_hmac('sha256', substr($ciphertext, 48) . substr($ciphertext, 0, 16), hash('sha256', $password, true), true), substr($ciphertext, 16, 32))) return null;
 		return openssl_decrypt(substr($ciphertext, 48), "AES-256-CBC", hash('sha256', $password, true), OPENSSL_RAW_DATA, substr($ciphertext, 0, 16));
 	}
@@ -354,6 +355,101 @@ class utils {
 		if ($scheduleTime <= strtotime('now')) {
 			$cron->run();
 		}
+	}
+
+	/**
+	 * Removes from an HTML fragment everything that can execute code
+	 * (script, iframe, on* attributes, javascript: links...) while keeping
+	 * harmless formatting (b, span, br, img, a, font-awesome icons...).
+	 * Used to display values coming from outside (SMS, messages, virtual...).
+	 * A string without "<" is returned unchanged.
+	 *
+	 * @param mixed $_html HTML fragment
+	 * @param string[]|null $_allowedTags Restrict the kept tags to this list (it can only narrow the default list), other tags are removed but their content is kept
+	 * @return mixed Sanitized fragment (non string values are returned unchanged)
+	 */
+	public static function sanitizeHtml($_html, $_allowedTags = null) {
+		if (!is_string($_html) || strpos($_html, '<') === false) {
+			return $_html;
+		}
+		if (strpos($_html, '>') === false || !class_exists('DOMDocument', false)) {
+			return htmlspecialchars($_html, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8', false);
+		}
+		// libxml 2.9.10 (Debian 11) can discard text after a literal "<", even inside formatting.
+		$_html = preg_replace('~<(?!/?[a-zA-Z]|[!?])~', '&lt;', $_html);
+		$dropWithContent = array('script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'noscript', 'noembed', 'noframes', 'template', 'svg', 'math', 'link', 'meta', 'base', 'form', 'input', 'button', 'select', 'textarea', 'option', 'xmp', 'plaintext', 'title', 'head');
+		$allowedTags = array('a', 'abbr', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'cite', 'code', 'col', 'colgroup', 'dd', 'del', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'label', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul');
+		if (is_array($_allowedTags)) {
+			$allowedTags = array_values(array_intersect($allowedTags, array_map('strtolower', $_allowedTags)));
+		}
+		$allowedAttributes = array('align', 'alt', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'class', 'color', 'colspan', 'face', 'height', 'href', 'rel', 'rowspan', 'size', 'src', 'style', 'target', 'title', 'valign', 'width');
+
+		$previous = libxml_use_internal_errors(true);
+		$doc = new DOMDocument();
+		$loaded = $doc->loadHTML('<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' . $_html . '</body></html>', LIBXML_NONET);
+		libxml_clear_errors();
+		libxml_use_internal_errors($previous);
+		$body = ($loaded) ? $doc->getElementsByTagName('body')->item(0) : null;
+		if ($body === null) {
+			return htmlspecialchars($_html, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8', false);
+		}
+
+		$clean = function ($_node) use (&$clean, $dropWithContent, $allowedTags, $allowedAttributes) {
+			foreach (iterator_to_array($_node->childNodes, false) as $child) {
+				if ($child->nodeType === XML_TEXT_NODE) {
+					continue;
+				}
+				if ($child->nodeType !== XML_ELEMENT_NODE) {
+					// comments, CDATA, processing instructions...
+					$_node->removeChild($child);
+					continue;
+				}
+				$tag = strtolower($child->nodeName);
+				if (in_array($tag, $dropWithContent)) {
+					$_node->removeChild($child);
+					continue;
+				}
+				$clean($child);
+				if (!in_array($tag, $allowedTags)) {
+					// unknown tag: keep its (already cleaned) content
+					while ($child->firstChild !== null) {
+						$_node->insertBefore($child->firstChild, $child);
+					}
+					$_node->removeChild($child);
+					continue;
+				}
+				foreach (iterator_to_array($child->attributes, false) as $attribute) {
+					$name = $attribute->nodeName;
+					$value = $attribute->nodeValue;
+					$lname = strtolower($name);
+					$keep = in_array($lname, $allowedAttributes);
+					if ($keep && ($lname == 'href' || $lname == 'src')) {
+						$url = strtolower(preg_replace('/[\x00-\x20\x7f]+/', '', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+						if (preg_match('/^([a-z][a-z0-9+.\-]*):/', $url, $matches)) {
+							$keep = in_array($matches[1], array('http', 'https', 'mailto', 'tel'))
+								|| ($lname == 'src' && preg_match('#^data:image/(png|gif|jpe?g|webp|bmp);#', $url));
+						}
+					}
+					if ($keep && $lname == 'style') {
+						$style = strtolower(preg_replace('/[\x00-\x20\x7f\\\\]+/', '', html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+						$keep = !preg_match('/expression\(|javascript:|vbscript:|-moz-binding|behavior:|@import/', $style);
+					}
+					if (!$keep) {
+						$child->removeAttribute($name);
+					}
+				}
+				if ($tag == 'a' && strtolower($child->getAttribute('target')) == '_blank') {
+					$child->setAttribute('rel', 'noopener noreferrer');
+				}
+			}
+		};
+		$clean($body);
+
+		$return = '';
+		foreach ($body->childNodes as $child) {
+			$return .= $doc->saveHTML($child);
+		}
+		return $return;
 	}
 
 	/*     * *********************Methode d'instance************************* */

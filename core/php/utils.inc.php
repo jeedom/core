@@ -207,7 +207,7 @@ function redirect($_url, $_forceType = null) {
 		echo '</script>';
 	} else {
 		header("Location: $_url");
-        exit;
+		exit;
 	}
 	return;
 }
@@ -1161,13 +1161,13 @@ function evaluate($_string) {
 			$string = str_replace($matches[0][$i], '--preparsed' . $i . '--', $string);
 		}
 
-        $expr = preg_replace("/([^=<>!])=([^=])/", "$1==$2", $string); // Replace all '=' by '==' and avoid '==' '===' '>=' '<=' '!=' '!=='
+		$expr = preg_replace("/([^=<>!])=([^=])/", "$1==$2", $string); // Replace all '=' by '==' and avoid '==' '===' '>=' '<=' '!=' '!=='
 		for ($i = 0; $i < $c; $i++) {
 			$expr = str_replace('--preparsed' . $i . '--', $matches[0][$i], $expr);
 		}
 	} else {
-        $expr = preg_replace("/([^=<>!])=([^=])/", "$1==$2", $string); // Replace all '=' by '==' and avoid '==' '===' '>=' '<=' '!=' '!=='
-    }
+		$expr = preg_replace("/([^=<>!])=([^=])/", "$1==$2", $string); // Replace all '=' by '==' and avoid '==' '===' '>=' '<=' '!=' '!=='
+	}
 	try {
 		return $GLOBALS['ExpressionLanguage']->evaluate($expr);
 	} catch (Exception $e) {
@@ -1182,15 +1182,20 @@ function evaluate($_string) {
 }
 
 /**
+ * Escapes a text to be displayed in HTML
  *
- * @param string $_string
- * @return string
+ * @param string|int|float|bool|null $_string
+ * @return string|null
  */
 function secureXSS($_string) {
 	if ($_string === null) {
 		return null;
 	}
-	return str_replace('&amp;', '&', htmlspecialchars($_string, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+	if (is_int($_string) || is_float($_string) || is_bool($_string)) {
+		$_string = (string) $_string;
+	}
+	// ENT_SUBSTITUTE: invalid UTF-8 bytes are replaced by U+FFFD instead of returning an empty string
+	return str_replace('&amp;', '&', htmlspecialchars($_string, ENT_QUOTES | ENT_HTML5 | ENT_SUBSTITUTE, 'UTF-8'));
 }
 
 function minify($_buffer) {
@@ -1267,11 +1272,14 @@ function isConnect($_right = '') {
 	if (!is_object($user)) {
 		return false;
 	}
-	if (!$_SESSION['user']->is_Connected()) {
+	if (!$user->isValidAndEnabled()) {
+		return false;
+	}
+	if ($user->getOptions('localOnly', 0) == 1 && network::getUserLocation() != 'internal') {
 		return false;
 	}
 	if ($_right != '') {
-		return ($_SESSION['user']->getProfils() == $_right);
+		return ($user->getProfils() == $_right);
 	}
 	return true;
 }
@@ -1544,6 +1552,9 @@ function strContain($_string, $_words) {
 	return false;
 }
 
+/**
+ * @deprecated Unused in core since aa93d2bbc (2018), will be removed in a future version
+ */
 function makeZipSupport() {
 	$jeedom_folder = __DIR__ . '/../..';
 	$folder = '/tmp/jeedom_support';
@@ -1807,11 +1818,13 @@ function endsWith($haystack, $needle) {
 }
 
 function getWhiteListFolders($_plugin = 'all') {
-	$pluginsAll = ($_plugin != 'all') ? array($_plugin) : plugin::listPlugin(true,    false,   true,  true);
+	$pluginsAll = ($_plugin != 'all') ? array($_plugin) : plugin::listPlugin(true, false, true, true);
 	$result = array();
 	foreach ($pluginsAll as $pluginId) {
+		if (!plugin::isInstalled($pluginId)) {
+			continue;
+		}
 		$plugin = plugin::byId($pluginId);
-		if (!is_object($plugin)) continue;
 
 		$publicFolders = $plugin->getWhiteListFolders();
 		if (count($publicFolders) == 0) continue;

@@ -45,7 +45,7 @@ try {
 	if (method_exists('system', 'checkAndInstall')) {
 		try {
 			echo "Check jeedom package...";
-			system::checkAndInstall(json_decode(file_get_contents(__DIR__ . '/packages.json'), true), true);
+			system::checkAndInstall(json_decode(file_get_contents(__DIR__ . '/packages.json'), true), true, true);
 			echo "OK\n";
 		} catch (Exception $ex) {
 			echo "***ERROR*** " . $ex->getMessage() . "\n";
@@ -147,7 +147,7 @@ try {
 		$cron = new cron();
 		$cron->setSchedule(rand(10, 59) . ' 0' . rand(0, 9) . ' * * *');
 	}
-	if(config::byKey('market::cloudUpload', 0) == 1){
+	if (config::byKey('market::cloudUpload', 0) == 1) {
 		$cron->setSchedule(rand(10, 59) . ' 0' . rand(0, 9) . ' * * *');
 	}
 	$cron->setClass('jeedom');
@@ -387,12 +387,12 @@ try {
 		$cron = new cron();
 		$cron->setClass('network');
 		$cron->setFunction('cron10');
-		$rand_min = rand(0,9);
+		$rand_min = rand(0, 9);
 		$cronString = '';
-		for($i=0;$i<6;$i++){
-			$cronString .= ($rand_min+($i*10)).',';
+		for ($i = 0; $i < 6; $i++) {
+			$cronString .= ($rand_min + ($i * 10)) . ',';
 		}
-		$cronString = trim($cronString,',').' * * * *';
+		$cronString = trim($cronString, ',') . ' * * * *';
 		$cron->setSchedule($cronString);
 		$cron->setEnable(1);
 		$cron->setDeamon(0);
@@ -424,7 +424,7 @@ try {
 		echo "Remove unused ngrok folder...\n";
 		shell_exec(system::getCmdSudo() . 'rm -rf ' . __DIR__ . '/../script/ngrok');
 	}
-	
+
 	echo "Check jeedom object...";
 	foreach (jeeObject::all() as $object) {
 		try {
@@ -456,7 +456,7 @@ try {
 		} catch (Exception $exc) {
 		}
 	}
-	
+
 	echo "OK\n";
 
 	if (!file_exists(__DIR__ . '/../data/php/user.function.class.php')) {
@@ -476,6 +476,13 @@ try {
 		$cmd .= 'sudo echo "Restart=always" >> /etc/systemd/system/mariadb.service.d/jeedom.conf;';
 		$cmd .= 'sudo systemctl daemon-reload;';
 		exec($cmd);
+		echo "OK\n";
+	}
+
+	// Un atd arrêté bloque en silence toutes les installations de dépendances.
+	if (is_dir('/run/systemd/system') && (file_exists('/lib/systemd/system/atd.service') || file_exists('/usr/lib/systemd/system/atd.service')) && !file_exists('/etc/systemd/system/atd.service.d/jeedom.conf')) {
+		echo "Add parameter for atd service...";
+		exec('sudo mkdir -p /etc/systemd/system/atd.service.d && printf "[Service]\nRestart=always\n" | sudo tee /etc/systemd/system/atd.service.d/jeedom.conf > /dev/null && sudo systemctl daemon-reload');
 		echo "OK\n";
 	}
 
@@ -504,15 +511,23 @@ try {
 	echo "OK\n";
 
 	echo "Check nodejs...";
-    echo shell_exec('sudo ' . __DIR__ . '/../resources/install_nodejs.sh');
-	echo "OK\n";
+	passthru('sudo bash ' . escapeshellarg(__DIR__ . '/../resources/install_nodejs.sh'), $nodeStatus);
+	echo ($nodeStatus === 0) ? "OK\n" : "***ERROR*** Node.js\n";
 
 	echo "Check apache security file...";
 	$apache_security = file_get_contents('/etc/apache2/conf-available/security.conf');
-	if(strpos($apache_security,'jeedom.com') !== false && md5_file(__DIR__ . '/apache_security') != md5_file('/etc/apache2/conf-available/security.conf')){
+	if (strpos($apache_security, 'jeedom.com') !== false && md5_file(__DIR__ . '/apache_security') != md5_file('/etc/apache2/conf-available/security.conf')) {
 		echo "\nApache is configure in security mode and need update I will update file....";
-		echo shell_exec('sudo cp '.__DIR__ . '/apache_security /etc/apache2/conf-available/security.conf;sudo a2enmod headers;echo "systemctl reload apache2" | sudo at now');
+		echo shell_exec('sudo cp ' . __DIR__ . '/apache_security /etc/apache2/conf-available/security.conf;sudo a2enmod headers;echo "systemctl reload apache2" | sudo at now');
 		echo "OK\n";
+	}
+
+	// During an upgrade, the old Core may still be loaded in this PHP process.
+	if (config::byKey('market::enable') == 1 && config::byKey('market::username') !== ''
+		&& config::byKey('market::password') !== '' && empty(config::byKey('market::restSession'))
+		&& !message::byPluginLogicalId('market', 'restReconnection')) {
+		message::add('market', __('Après la mise à jour, reconnectez votre Jeedom au Market pour rétablir les mises à jour des plugins et les services Cloud.', __FILE__),
+			'<a href="index.php?v=d&p=administration#updatetab">' . __('Configuration > Mises à jour/Market', __FILE__) . '</a>', 'restReconnection');
 	}
 } catch (Exception $e) {
 	echo "\nError : ";
