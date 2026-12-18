@@ -46,6 +46,27 @@ class utils {
 
 	/*     * ***********************Methode static*************************** */
 
+	/** Publie le fichier d'un seul renommage. Un script root peut le remettre à l'utilisateur du service. */
+	public static function writeFileAtomic(string $path, string $contents, int $mode = 0600, ?int $uid = null, ?int $gid = null): void {
+		$directory = realpath(dirname($path));
+		$tmp = $directory === false ? false : tempnam($directory, '.jeedom-');
+		if ($tmp === false) {
+			throw new RuntimeException(__('Impossible de préparer le fichier', __FILE__) . ' ' . basename($path));
+		}
+		try {
+			$root = ($uid !== null || $gid !== null) && posix_geteuid() === 0;
+			if (dirname($tmp) !== $directory || file_put_contents($tmp, $contents) !== strlen($contents)
+				|| !chmod($tmp, $mode) || ($root && $uid !== null && !chown($tmp, $uid))
+				|| ($root && $gid !== null && !chgrp($tmp, $gid)) || !rename($tmp, $path)) {
+				throw new RuntimeException(__('Impossible de publier le fichier', __FILE__) . ' ' . basename($path));
+			}
+		} finally {
+			if (is_file($tmp)) {
+				unlink($tmp);
+			}
+		}
+	}
+
 	/**
 	 * Vérifie une image envoyée avant jeeObject::saveImage ou eqLogic::saveImage.
 	 *
