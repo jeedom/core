@@ -995,7 +995,7 @@ class plugin {
 			}
 			$connection = session::create($account, false, '127.0.0.1', null, null, 'daemon', $pluginId, $pluginId, true);
 			try {
-				self::writeDaemonCredential($path, $connection['refreshToken']);
+				utils::writeFileAtomic($path, json_encode(['refreshToken' => $connection['refreshToken']], JSON_THROW_ON_ERROR), 0600);
 			} catch (Throwable $error) {
 				session::revoke($account, $connection['id']);
 				throw $error;
@@ -1038,23 +1038,6 @@ class plugin {
 			return $operation();
 		} finally {
 			fclose($lock);
-		}
-	}
-
-	private static function writeDaemonCredential(string $path, string $refreshToken): void {
-		$temp = tempnam(dirname($path), '.credential-');
-		if ($temp === false) {
-			throw new RuntimeException('Impossible de préparer l’accès du démon.');
-		}
-		try {
-			if (!chmod($temp, 0600) || file_put_contents($temp, json_encode(['refreshToken' => $refreshToken], JSON_THROW_ON_ERROR)) === false
-				|| !rename($temp, $path)) {
-				throw new RuntimeException('Impossible de remettre l’accès au démon.');
-			}
-		} finally {
-			if (is_file($temp)) {
-				unlink($temp);
-			}
 		}
 	}
 
@@ -1304,7 +1287,7 @@ class plugin {
 		self::validatePluginId($id);
 		$deadline = time() + $wait;
 		do {
-			if (!is_file(self::getPathById($id))) {
+			if (!self::isInstalled($id)) {
 				$problem = sprintf(__('Le plugin %s n’est pas installé.', __FILE__), $name);
 			} elseif ((int) config::byKey('active', $id, 0, true) !== 1) {
 				$problem = sprintf(__('Activez et configurez le plugin %s.', __FILE__), $name);
@@ -1325,7 +1308,9 @@ class plugin {
 		} while (true);
 	}
 
-	/* Services Jeehost des plugins */
+	/* Services Jeehost */
+
+	public const JEEHOST_UNAVAILABLE = array('unavailable', 'conflict', 'unsupported');
 
 	public static function jeehostServiceStatus(string $service, int $timeout = 8): array {
 		try {
@@ -1338,11 +1323,14 @@ class plugin {
 				// Le dernier relevé est informatif. Il ne doit jamais servir à choisir une action.
 				$result = array('status' => 'busy', 'error' => __('Une opération Jeehost est en cours.', __FILE__));
 				$operation = $state['operation'] ?? null;
-				if (($state['id'] ?? '') === $service && is_string($operation['task_id'] ?? null)
-					&& preg_match('/^[a-f0-9]{32}$/D', $operation['task_id']) && is_string($operation['action'] ?? null)) {
+				if (($state['id'] ?? '') === $service && jeehost::validTaskId($operation['task_id'] ?? null)
+					&& is_string($operation['action'] ?? null)) {
 					$result['operation'] = array('task_id' => $operation['task_id'], 'action' => $operation['action']);
 				}
 				return $result + array_intersect_key($state, array_flip(array('last_status', 'observed_at', 'observation_busy', 'mutation_busy')));
+			}
+			if ($state['status'] === 'pending') {
+				$state['pending'] = true;
 			}
 			if (isset($state['error'])) {
 				$state['error'] = is_string($state['error']) ? substr(jeehost::redact($state['error']), 0, 512) : '';
@@ -1350,9 +1338,49 @@ class plugin {
 			return $state;
 		} catch (Exception $e) {
 			if ($e->getCode() === 404) {
-				return array('status' => 'not-installed');
+				// Un plugin peut lire son état avant la première déclaration du manifeste.
+				return array('status' => 'not-installed', 'unknown' => true);
 			}
 			return array('status' => $e->getCode() === jeehost::BUSY ? 'busy' : 'unavailable', 'error' => $e->getMessage());
+		}
+	}
+
+	/**
+	 * Le verrou global n'empêche pas de constater un arrêt. Seul l'arrêt d'un plugin
+	 * avant sa première déclaration peut ignorer une réponse 404.
+	 * @return ($stop is true ? array|null : array) null si aucun arrêt n'est nécessaire.
+	 */
+	public static function jeehostServiceForAction(string $service, bool $stop = false, int $busyRetries = 0, bool $allowUnknown = false): ?array {
+		while (true) {
+			$state = self::jeehostServiceStatus($service);
+			$status = $state['status'];
+			if (!empty($state['unknown'])) {
+				if ($stop && $allowUnknown) {
+					return null;
+				}
+				throw new RuntimeException(__('Service inconnu dans Jeehost. Vérifiez sa déclaration ou mettez Jeehost à jour.', __FILE__));
+			}
+			if (in_array($status, self::JEEHOST_UNAVAILABLE, true)) {
+				throw new RuntimeException($state['error'] ?? __('Service Jeehost indisponible.', __FILE__));
+			}
+			if ($status !== 'busy') {
+				if ($status === 'not-installed' || !empty($state['removed'])) {
+					$state['installed'] = false;
+				} elseif (empty($state['installed'])) {
+					throw new RuntimeException($state['error'] ?? __('État du service Jeehost indisponible.', __FILE__));
+				}
+				$stopped = empty($state['pending']) && in_array($status, array('created', 'exited', 'missing', 'stopped', 'dead'), true);
+				if ($stop && (!$state['installed'] || $stopped)) {
+					return null;
+				}
+				if (empty($state['mutation_busy'])) {
+					return $state;
+				}
+			}
+			if ($busyRetries-- <= 0) {
+				throw new RuntimeException(__('Une opération Jeehost est en cours.', __FILE__), jeehost::BUSY);
+			}
+			sleep(2);
 		}
 	}
 
@@ -1387,7 +1415,7 @@ class plugin {
 		if ($status === 'in_progress') {
 			return array('state' => 'in_progress', 'launchable' => 'nok', 'launchable_message' => sprintf(__('Installation de %s en cours dans Jeehost.', __FILE__), $name));
 		}
-		if (in_array($status, array('busy', 'conflict', 'unavailable', 'unsupported'), true)) {
+		if ($status === 'busy' || in_array($status, self::JEEHOST_UNAVAILABLE, true)) {
 			return array('state' => $status === 'busy' ? 'busy' : 'nok', 'launchable' => 'nok',
 				'launchable_message' => $state['error'] ?? sprintf(__('Service %s indisponible dans Jeehost.', __FILE__), $name));
 		}
@@ -1410,14 +1438,7 @@ class plugin {
 	}
 
 	public static function stopJeehostService(string $service, int $timeout = 45): void {
-		$state = self::jeehostServiceStatus($service);
-		if (in_array($state['status'], array('busy', 'unavailable', 'conflict'), true)) {
-			throw new RuntimeException($state['error'] ?? __('Arrêt du service Jeehost impossible.', __FILE__));
-		}
-		if (!empty($state['installed']) && !in_array($state['status'], array('created', 'exited', 'missing', 'stopped', 'dead'), true)) {
-			if (!empty($state['mutation_busy'])) {
-				throw new RuntimeException(__('Une opération Jeehost est en cours.', __FILE__), jeehost::BUSY);
-			}
+		if (self::jeehostServiceForAction($service, stop: true, allowUnknown: true) !== null) {
 			self::runJeehostAction($service, 'stop', array(), $timeout);
 		}
 	}
@@ -1442,10 +1463,10 @@ class plugin {
 	/** Décision pour un service à une image. Une reprise doit se faire sans nouvelle cible. */
 	private static function jeehostPlan(array $state, string $version, array $parameters, bool $refresh, bool $registered): array {
 		$target = array('version' => $version, 'parameters' => $parameters);
-		if ($state['status'] === 'not-installed' || !empty($state['removed'])) {
+		if (!$state['installed']) {
 			return array('install', $target);
 		}
-		if (empty($state['installed']) || empty($state['image']) || !is_string($state['image'])) {
+		if (empty($state['image']) || !is_string($state['image'])) {
 			throw new RuntimeException($state['error'] ?? __('État du service Jeehost incomplet.', __FILE__));
 		}
 		if ($refresh || !str_ends_with($state['image'], ':' . $version)) {
@@ -1482,18 +1503,11 @@ class plugin {
 		while ($enabled()) {
 			try {
 				$registered ??= jeehost::registerPluginService($this->getId(), $service);
-				$state = self::jeehostServiceStatus($service);
-				if (in_array($state['status'], array('unavailable', 'conflict', 'unsupported'), true)) {
-					throw new RuntimeException($state['error'] ?? __('Service Jeehost indisponible.', __FILE__));
-				}
-				// Une autre opération laisse le service observable mais interdit encore les écritures.
-				if ($state['status'] === 'busy' || !empty($state['mutation_busy'])) {
-					throw new RuntimeException($state['error'] ?? __('Une opération Jeehost est en cours.', __FILE__), jeehost::BUSY);
-				}
+				$state = self::jeehostServiceForAction($service);
 				if (!$registered && $state['status'] === 'not-installed' && !isset($state['id'])) {
 					throw new RuntimeException(__('Mettez Jeehost à jour pour déclarer ce service.', __FILE__));
 				}
-				$pending = !empty($state['pending']) || $state['status'] === 'pending';
+				$pending = !empty($state['pending']);
 				if ($resumed && ($pending || empty($state['installed']))) {
 					throw new RuntimeException(__('La reprise du service Jeehost a échoué.', __FILE__));
 				}

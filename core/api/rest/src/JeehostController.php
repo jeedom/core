@@ -191,7 +191,8 @@ final class JeehostController
     public function cleanImages(Request $request, Response $response): Response
     {
         self::requireJeehost($request);
-        return self::startManagement($request, $response, '/management/storage/clean-images', 'images-clean', ['confirm', 'revision']);
+        $body = self::actionBody($request, ['confirm', 'revision']);
+        return self::startTask($response, '/management/storage/clean-images', 'images-clean', $body);
     }
 
     public function imageAction(Request $request, Response $response, array $args): Response
@@ -199,7 +200,8 @@ final class JeehostController
         self::requireJeehost($request);
         $action = $args['action'];
         [$kind, $fields] = self::IMAGE_ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action sur l’image Jeedom inconnue.');
-        return self::startManagement($request, $response, '/management/image/' . $action, $kind, $fields);
+        $body = self::actionBody($request, $fields);
+        return self::startTask($response, '/management/image/' . $action, $kind, $body);
     }
 
     public function serviceAction(Request $request, Response $response, array $args): Response
@@ -208,7 +210,8 @@ final class JeehostController
         $service = self::serviceId($args['service']);
         $action = $args['action'];
         $fields = self::SERVICE_ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action de service Jeehost inconnue.');
-        return self::startManagement($request, $response, '/management/services/' . $service . '/' . $action, 'managed-service:' . $service . ':' . $action, $fields);
+        $body = self::actionBody($request, $fields);
+        return self::startTask($response, '/management/services/' . $service . '/' . $action, 'managed-service:' . $service . ':' . $action, $body);
     }
 
     public function serviceLogs(Request $request, Response $response, array $args): Response
@@ -231,7 +234,8 @@ final class JeehostController
             'policy' => ['revision', 'enabled', 'time', 'stable_hours'],
             default => throw new ApiError(404, 'jeehost_action_not_found', 'Action Docker inconnue.'),
         };
-        return self::startManagement($request, $response, '/management/docker/' . $id . '/' . $action, 'managed-docker:' . $action, $fields);
+        $body = self::actionBody($request, $fields);
+        return self::startTask($response, '/management/docker/' . $id . '/' . $action, 'managed-docker:' . $action, $body);
     }
 
     public function dockerLogs(Request $request, Response $response, array $args): Response
@@ -263,20 +267,25 @@ final class JeehostController
 
     private static function serviceId(string $id): string
     {
-        if (preg_match('/^[a-z][a-z0-9-]{0,31}$/D', $id) !== 1) {
+        if (preg_match(\jeehost::IDENTIFIER_PATTERN, $id) !== 1) {
             throw ApiError::field(422, 'validation_error', 'service', 'Identifiant de service Jeehost invalide.');
         }
         return $id;
     }
 
-    private static function startManagement(Request $request, Response $response, string $path, string $kind, array $fields): Response
+    private static function actionBody(Request $request, array $fields): array
     {
         $body = Json::body($request, self::MAX_BODY_BYTES, true);
         if (array_diff(array_keys($body), $fields) !== []) {
             throw new ApiError(422, 'validation_error', 'Le corps contient des champs non autorisés pour cette action.');
         }
+        return $body;
+    }
+
+    private static function startTask(Response $response, string $path, string $kind, array $body): Response
+    {
         $data = self::call($path, 202, $body);
-        if (!self::validTaskId($data->id ?? null) || ($data->kind ?? null) !== $kind) {
+        if (!\jeehost::validTaskId($data->id ?? null) || ($data->kind ?? null) !== $kind) {
             throw self::badResponse();
         }
         return self::respond($response->withHeader('Location', '/api/v1/jeehost/tasks/' . $data->id), $data, 202);
@@ -355,10 +364,7 @@ final class JeehostController
         self::requireJeehost($request);
         $action = $args['action'];
         [$path, $fields, $kind] = self::ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action Jeehost inconnue.');
-        $body = Json::body($request, self::MAX_BODY_BYTES, true);
-        if (array_diff(array_keys($body), $fields) !== []) {
-            throw new ApiError(422, 'validation_error', 'Le corps contient des champs non autorisés pour cette action.');
-        }
+        $body = self::actionBody($request, $fields);
         if ($action === 'unattended-upgrades' && !is_bool($body['enabled'] ?? null)) {
             throw ApiError::field(422, 'validation_error', 'enabled', 'Indiquez un booléen pour activer ou désactiver les mises à jour automatiques.');
         }
@@ -371,15 +377,11 @@ final class JeehostController
             $body['local_ip'] = $localIp;
         }
 
-        $status = $action === 'network-confirm' ? 200 : 202;
-        $data = self::call($path, $status, $body);
         if ($kind !== null) {
-            if (!self::validTaskId($data->id ?? null) || ($data->kind ?? null) !== $kind) {
-                throw self::badResponse();
-            }
-            $response = $response->withHeader('Location', '/api/v1/jeehost/tasks/' . $data->id);
+            return self::startTask($response, $path, $kind, $body);
         }
-        return self::respond($response, $data, $status);
+        $status = $action === 'network-confirm' ? 200 : 202;
+        return self::respond($response, self::call($path, $status, $body), $status);
     }
 
     public function events(Request $request, Response $response): Response
@@ -399,8 +401,8 @@ final class JeehostController
             $status = $task->status ?? null;
             $started = $task->started_at ?? null;
             $finished = $task->finished_at ?? null;
-            if (!self::validTaskId($id) || !is_string($kind) || $kind === ''
-                || !in_array($status, ['running', 'succeeded', 'failed', 'interrupted'], true)
+            if (!\jeehost::validTaskId($id) || !is_string($kind) || $kind === ''
+                || !in_array($status, \jeehost::TASK_STATUSES, true)
                 || !is_string($started) || ($finished !== null && !is_string($finished))) {
                 throw self::badResponse();
             }
@@ -419,7 +421,7 @@ final class JeehostController
     {
         self::requireJeehost($request);
         $id = $args['id'];
-        if (!self::validTaskId($id)) {
+        if (!\jeehost::validTaskId($id)) {
             throw ApiError::field(422, 'validation_error', 'id', 'Identifiant de tâche Jeehost invalide.');
         }
         $data = self::call('/tasks/' . $id, 200);
@@ -449,11 +451,6 @@ final class JeehostController
         if (!\jeehost::isDetected()) {
             throw new ApiError(404, 'jeehost_disabled', 'Ce Jeedom ne fonctionne pas en mode Jeehost.');
         }
-    }
-
-    private static function validTaskId(mixed $id): bool
-    {
-        return is_string($id) && preg_match('/^[a-f0-9]{32}$/D', $id) === 1;
     }
 
     private static function call(string $path, int $expectedStatus, ?array $body = null, int $timeout = 8): \stdClass

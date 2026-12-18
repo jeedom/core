@@ -1,6 +1,8 @@
 <?php
 
 class frp {
+	private const SERVICE = 'frp-client';
+
 	private static function directory() {
 		// Persistent state and binary only; credentials are passed on stdin.
 		$path = __DIR__ . '/../../data/frp';
@@ -96,20 +98,24 @@ class frp {
 		}
 	}
 
-	private static function task($state, $wait = false) {
+	private static function task(array $state, bool $wait = false, bool $persist = true): array {
 		if (empty($state['task'])) {
 			return $state;
 		}
 		$task = $wait ? jeehost::waitTask($state['task']) : jeehost::getTask($state['task']);
-		if ($task['status'] != 'running') {
-			unset($state['task']);
-			$state['error'] = $task['status'] == 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeehost', __FILE__);
+		if ($task['status'] === 'running') {
+			$state['action'] ??= substr($task['kind'] ?? '', strlen(self::SERVICE . '-'));
+			return $state;
+		}
+		unset($state['task']);
+		$state['error'] = $task['status'] === 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeehost', __FILE__);
+		if ($persist) {
 			self::write('control', $state);
 		}
 		return $state;
 	}
 
-	private static function jeehostAction($action, $parameters, $fingerprint, $wait = false, $applyDefinition = false) {
+	private static function jeehostAction(string $action, ?array $parameters, string $fingerprint, bool $wait, bool $applyDefinition = false): void {
 		$body = array('confirm' => true);
 		if ($parameters !== null) {
 			$body['parameters'] = $parameters;
@@ -117,7 +123,8 @@ class frp {
 		if ($applyDefinition) {
 			$body['apply_definition'] = true;
 		}
-		$task = jeehost::serviceAction('frp-client', $action, $body);
+		// Conserver la tâche avant toute attente pour que le cron puisse la reprendre après un délai dépassé.
+		$task = jeehost::serviceAction(self::SERVICE, $action, $body);
 		$state = array('manager' => 'jeehost', 'fingerprint' => $fingerprint, 'task' => $task['id'], 'action' => $action, 'error' => '');
 		self::write('control', $state);
 		if ($wait) {
@@ -125,23 +132,6 @@ class frp {
 			if (!empty($state['error'])) {
 				throw new Exception($state['error']);
 			}
-		}
-		return $state;
-	}
-
-	private static function jeehostService($wait = false) {
-		for ($attempt = 0; $attempt < 3; $attempt++) {
-			$status = jeehost::getService('frp-client');
-			if (empty($status['observation_busy']) && ($status['status'] ?? '') != 'busy') {
-				if (empty($status['installed']) && empty($status['removed']) && ($status['status'] ?? '') != 'not-installed') {
-					throw new Exception(__('État du service FRP indisponible dans Jeehost', __FILE__));
-				}
-				return $status;
-			}
-			if (!$wait || $attempt == 2) {
-				throw new Exception(__('Une opération est encore en cours dans Jeehost', __FILE__));
-			}
-			sleep(2);
 		}
 	}
 
@@ -219,17 +209,18 @@ class frp {
 				return;
 			}
 		}
-		$definition = jeehost::registerCoreService('frp-client');
+		$definition = jeehost::registerCoreService(self::SERVICE);
 		$settingsFingerprint = $fingerprint;
 		if ($definition !== null) {
 			$fingerprint = hash('sha256', $fingerprint . $definition);
 		}
-		$changed = ($state['fingerprint'] ?? '') != $fingerprint;
+		$previous = $state['fingerprint'] ?? '';
+		$changed = $previous !== $fingerprint;
 		self::stopNative();
-		$status = self::jeehostService($manual);
+		$status = plugin::jeehostServiceForAction(self::SERVICE, busyRetries: $manual ? 2 : 0);
 		$failed = !empty($state['error']);
-		if (!$manual && !$failed && $definition !== null && ($state['fingerprint'] ?? '') === $settingsFingerprint
-			&& ($status['status'] ?? '') === 'running' && empty($status['pending'])) {
+		if (!$manual && !$failed && $definition !== null && $previous === $settingsFingerprint
+			&& $status['status'] === 'running' && empty($status['pending'])) {
 			// Adopt a healthy client started with the embedded manifest without interrupting DNS.
 			$state['fingerprint'] = $fingerprint;
 			self::write('control', $state);
@@ -238,7 +229,7 @@ class frp {
 		if (!$manual && !$changed && $failed) {
 			return;
 		}
-		if (empty($status['installed']) || !empty($status['removed'])) {
+		if (!$status['installed']) {
 			self::jeehostAction('install', $settings, $fingerprint, $manual);
 			return;
 		}
@@ -246,17 +237,18 @@ class frp {
 			if (!$manual && $failed) {
 				return;
 			}
-			self::jeehostAction('recreate', null, $state['fingerprint'] ?? '', $manual);
+			self::jeehostAction('recreate', null, $previous, $manual);
 			if (!$manual) {
 				return;
 			}
-			$status = self::jeehostService(true);
+			$status = plugin::jeehostServiceForAction(self::SERVICE, busyRetries: 2);
+			if (empty($status['installed']) || !empty($status['pending'])) {
+				throw new Exception(__('La reprise du service FRP a échoué dans Jeehost', __FILE__));
+			}
 		}
 		if ($changed || $failed) {
 			self::jeehostAction('configure', $settings, $fingerprint, $manual, $definition !== null);
-			return;
-		}
-		if ($manual && ($status['status'] ?? '') != 'running' && empty($status['pending'])) {
+		} elseif ($manual && $status['status'] !== 'running' && empty($status['pending'])) {
 			self::jeehostAction('recreate', null, $fingerprint, true);
 		}
 	}
@@ -343,11 +335,8 @@ class frp {
 		}
 		self::stopNative();
 		if (($state['manager'] ?? '') == 'jeehost') {
-			$state = self::task($state, true);
-			$status = self::jeehostService(true);
-			$stopped = in_array($status['status'] ?? '', array('stopped', 'exited', 'dead', 'created', 'missing', 'not-installed'), true);
-			$installed = !empty($status['installed']) && empty($status['removed']);
-			if ($installed && (!empty($status['pending']) || !$stopped)) {
+			self::task($state, true);
+			if (plugin::jeehostServiceForAction(self::SERVICE, stop: true, busyRetries: 2) !== null) {
 				self::jeehostAction('stop', null, '', true);
 			}
 		}
@@ -358,21 +347,23 @@ class frp {
 		try {
 			$state = self::read('control');
 			if (($state['manager'] ?? '') == 'jeehost') {
-				$error = $state['error'] ?? '';
+				// Une simple lecture ne doit pas écraser une action DNS plus récente.
+				$state = self::task($state, persist: false);
 				if (!empty($state['task'])) {
-					$task = jeehost::getTask($state['task']);
-					if ($task['status'] == 'running') {
-						$action = $state['action'] ?? substr($task['kind'] ?? '', strlen('frp-client-'));
-						return array('running' => false, 'manager' => 'jeehost', 'state' => $action == 'install' ? 'installing' : 'connecting');
-					}
-					$error = $task['status'] == 'succeeded' ? '' : __('L’opération FRP a échoué dans Jeehost', __FILE__);
+					return array('running' => false, 'manager' => 'jeehost', 'state' => $state['action'] === 'install' ? 'installing' : 'connecting');
 				}
-				if ($error != '') {
-					return array('running' => false, 'manager' => 'jeehost', 'state' => 'error', 'error' => $error);
+				if (!empty($state['error'])) {
+					return array('running' => false, 'manager' => 'jeehost', 'state' => 'error', 'error' => $state['error']);
 				}
-				$status = jeehost::getService('frp-client');
-				$busy = !empty($status['observation_busy']) || ($status['status'] ?? '') == 'busy';
-				return array('running' => !$busy && ($status['status'] ?? '') == 'running' && empty($status['pending']), 'manager' => 'jeehost', 'state' => $busy || !empty($status['pending']) ? 'connecting' : ($status['status'] ?? 'unknown'));
+				$status = plugin::jeehostServiceStatus(self::SERVICE);
+				if (!empty($status['unknown']) || in_array($status['status'], plugin::JEEHOST_UNAVAILABLE, true)) {
+					return array('running' => false, 'manager' => 'jeehost', 'state' => 'error', 'error' => __('État du service FRP indisponible dans Jeehost', __FILE__));
+				}
+				$health = $status['status'];
+				if ($health === 'busy' || !empty($status['pending'])) {
+					$health = ($status['operation']['action'] ?? '') === 'install' ? 'installing' : 'connecting';
+				}
+				return array('running' => $health === 'running', 'manager' => 'jeehost', 'state' => $health);
 			}
 			if (jeehost::isDetected()) {
 				return array('running' => false, 'manager' => 'jeehost', 'state' => 'stopped');
