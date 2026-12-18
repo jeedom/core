@@ -598,6 +598,17 @@ jeedom.rebootSystem = function (_params) {
   domUtils.ajax(paramsAJAX)
 }
 
+jeedom.systemRepairApt = function (_params) {
+  const params = domUtils.extend({}, jeedom.private.default_params, _params || {})
+  const paramsAJAX = jeedom.private.getParamsAJAX(params)
+  paramsAJAX.url = 'core/ajax/jeedom.ajax.php'
+  paramsAJAX.data = {
+    action: 'systemRepairApt',
+    confirmation: params.confirmation || ''
+  }
+  domUtils.ajax(paramsAJAX)
+}
+
 jeedom.systemCorrectPackage = function (_params) {
   const paramsRequired = ['package']
   const paramsSpecifics = {}

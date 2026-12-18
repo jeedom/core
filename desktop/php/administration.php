@@ -2253,6 +2253,14 @@ $productName = config::byKey('product_name');
 								<a class="btn btn-info" id="bt_checkPackage" style="width:50%;"><i class="fas fa-box-open"></i> {{Vérifier}}</a>
 							</div>
 						</div>
+						<?php if (system::canRepairApt()) { ?>
+							<div class="form-group">
+								<label class="col-lg-4 col-md-4 col-sm-5 col-xs-8 control-label" for="bt_repairApt"><i class="fas fa-box-open"></i> {{Gestionnaire de paquets}}</label>
+								<div class="col-lg-3 col-md-4 col-sm-5 col-xs-4">
+									<button type="button" class="btn btn-warning" id="bt_repairApt"><i class="fas fa-unlock-alt"></i> {{Débloquer APT}}</button>
+								</div>
+							</div>
+						<?php } ?>
 						<div class="form-group">
 							<label class="col-lg-4 col-md-4 col-sm-5 col-xs-8 control-label"><i class="fas fa-database"></i> {{Vérification de la base de données}}
 								<sup><i class="fas fa-question-circle" tooltip="{{Vérifie que la base de données est conforme à ce qui est attendu.}}"></i></sup>

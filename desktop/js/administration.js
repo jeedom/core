@@ -368,6 +368,36 @@ if (!jeeFrontEnd.administration) {
       })
     },
     //-> cache
+    repairApt: function(button, confirmation = '') {
+      button.disabled = true
+      jeedom.systemRepairApt({
+        confirmation: confirmation,
+        error: function(error) {
+          button.disabled = false
+          jeedomUtils.showAlert({ message: error.message, level: 'danger' })
+        },
+        success: function(data) {
+          button.disabled = false
+          if (confirmation) {
+            jeeDialog.dialog({
+              id: 'jee_modal2',
+              title: '{{Déblocage APT}}',
+              contentUrl: 'index.php?v=d&modal=log.display&log=apt_repair'
+            })
+            return
+          }
+          let message = '{{Aucun verrou APT actif. Terminer la configuration des paquets en attente ?}}'
+          if (data.process !== 'idle') {
+            const duration = Math.floor(data.duration / 60) + ' min ' + (data.duration % 60) + ' s'
+            message = data.process + ' {{est actif depuis}} ' + duration + ' {{et détient un verrou APT.}}<br><br>'
+            message += '{{Confirmez uniquement si cette opération ne progresse plus. Demander son arrêt puis terminer la configuration des paquets en attente ?}}'
+          }
+          jeeDialog.confirm(message, function(confirmed) {
+            if (confirmed) jeeP.repairApt(button, data.confirmation)
+          })
+        }
+      })
+    },
     flushCache: function() {
       jeedom.cache.flush({
         error: function(error) {
@@ -1630,6 +1660,11 @@ document.getElementById('ostab').addEventListener('click', function(event) {
       title: "{{Vérification des packages}}",
       contentUrl: 'index.php?v=d&modal=package.check'
     })
+    return
+  }
+
+  if (_target = event.target.closest('#bt_repairApt')) {
+    jeeP.repairApt(_target)
     return
   }
 
