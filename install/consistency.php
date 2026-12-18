@@ -504,8 +504,8 @@ try {
 	echo "OK\n";
 
 	echo "Check nodejs...";
-	echo shell_exec('sudo ' . __DIR__ . '/../resources/install_nodejs.sh');
-	echo "OK\n";
+	passthru('sudo bash ' . escapeshellarg(__DIR__ . '/../resources/install_nodejs.sh'), $nodeStatus);
+	echo ($nodeStatus === 0) ? "OK\n" : "***ERROR*** Node.js\n";
 
 	echo "Check apache security file...";
 	$apache_security = file_get_contents('/etc/apache2/conf-available/security.conf');

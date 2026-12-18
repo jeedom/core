@@ -293,19 +293,8 @@ class jeedom {
 		// OS version
 		$distrib = system::getDistrib();
 		$osVersion = system::getOsVersion();
-		$osState = true;
-		if ($distrib != 'debian') {
-			$osState = false;
-		} else {
-			$majorVersion = intval($osVersion);
-			if ($majorVersion > 0) {
-				if ($majorVersion < config::byKey('os::min') || $majorVersion > config::byKey('os::max')) {
-					$osState = false;
-				}
-			} else if (strpos($osVersion, 'bookworm') === false && strpos($osVersion, 'trixie') === false) {
-				$osState = false;
-			}
-		}
+		$majorVersion = system::getDebianMajorVersion();
+		$osState = $distrib == 'debian' && $majorVersion >= config::byKey('os::min') && $majorVersion <= config::byKey('os::max');
 		$return[] = array(
 			'name' => __('Version système', __FILE__),
 			'state' => $osState,
@@ -382,17 +371,12 @@ class jeedom {
 
 		// PHP version
 		$phpVersion = phpversion();
-		$phpState = true;
-		if (version_compare($phpVersion, '7.4', '<')) {
-			$phpState = false;
-		} else if (version_compare($phpVersion, '8', '<')) {
-			$phpState = 2;
-		}
+		$phpState = version_compare($phpVersion, '7.4', '>=');
 		$return[] = array(
 			'name' => __('Version PHP', __FILE__),
 			'state' => $phpState,
 			'result' => $phpVersion,
-			'comment' => ($phpState === true) ? __('Version de PHP', __FILE__) : __("Cette version de PHP n'est pas officiellement supportée (voir la documentation sur la compatibilité logicielle)", __FILE__),
+			'comment' => $phpState ? __('Version de PHP', __FILE__) : __("Cette version de PHP n'est pas officiellement supportée (voir la documentation sur la compatibilité logicielle)", __FILE__),
 			'key' => 'php::version'
 		);
 
@@ -473,7 +457,7 @@ class jeedom {
 		if (version_compare($nodeVersion, $nodeMinVer[1], '<')) {
 			$nodeState = false;
 			$nodeComment = sprintf(__('Node.js %s est nécessaire pour certains plugins, lancer la vérification générale (Réglages > Système > Configuration, onglet OS/DB)', __FILE__), $nodeInstallVer[1]);
-		} else if (version_compare(intval($nodeVersion), $nodeInstallVer[1], '>')) {
+		} else if ((int) $nodeVersion !== 24 && version_compare(intval($nodeVersion), $nodeInstallVer[1], '>')) {
 			$nodeState = 2;
 			$nodeComment = __('Cette version de Node.js est plus récente que celle attendue', __FILE__) . ' (' . $nodeInstallVer[1] . ')';
 		}
