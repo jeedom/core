@@ -139,7 +139,7 @@ class frp {
 		@unlink(self::directory() . '/password');
 	}
 
-	public static function start($manual = true) {
+	public static function start($manual = true, $fromOpenvpn = false) {
 		self::checkNativePlatform();
 		$settings = self::settings();
 		$fingerprint = hash('sha256',
@@ -162,7 +162,9 @@ class frp {
 		$path = self::directory();
 		$identity = hash('sha256', $settings['username'] . "\0" . $settings['password']);
 		$stateFile = $path . '/' . $identity . '.state';
-		if ($manual && is_file($stateFile) && strpos(file_get_contents($stateFile), 'blocked ') === 0) {
+		$hasState = $manual && is_file($stateFile);
+		$blocked = $hasState && strpos(file_get_contents($stateFile), 'blocked ') === 0;
+		if ($blocked) {
 			// Only an explicit restart rearms exhausted downloads; keep the highest binary.
 			$clientDirectory = $path . '/client-bin';
 			if (!is_link($clientDirectory) && is_dir($clientDirectory)) {
@@ -173,6 +175,9 @@ class frp {
 					}
 				}
 			}
+		}
+		// After a switch back from OpenVPN, the previous FRP session no longer owns the route.
+		if ($hasState && ($fromOpenvpn || $blocked)) {
 			unlink($stateFile);
 		}
 		$arguments = array(

@@ -443,8 +443,8 @@ class network {
 		}
 	}
 
-	public static function dns_start($manual = true) {
-		return self::dns_synchronize(function () use ($manual) {
+	public static function dns_start($manual = true, $fromOpenvpn = false) {
+		return self::dns_synchronize(function () use ($manual, $fromOpenvpn) {
 			if (config::byKey('market::allowDNS') != 1 || config::byKey('dns::token') == '') {
 				self::dns_openvpn_stop();
 				frp::stop();
@@ -462,7 +462,7 @@ class network {
 					throw new Exception($error);
 				}
 				self::dns_openvpn_stop();
-				frp::start($manual);
+				frp::start($manual, $fromOpenvpn);
 			} elseif ($mode == 'openvpn') {
 				frp::stop();
 				self::dns_openvpn_start();
