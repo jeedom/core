@@ -356,7 +356,7 @@ class system {
 			if ($type == 'post-install' || $type == 'pre-install') {
 				continue;
 			}
-			$installPackage = self::getInstallPackage($type, $_plugin);
+			$installPackage = null;
 
 			foreach ($_packages[$type] as $package => $info) {
 				$found = 0;
@@ -441,6 +441,9 @@ class system {
 						'remark' => '',
 					);
 					continue;
+				}
+				if ($installPackage === null) {
+					$installPackage = self::getInstallPackage($type, $_plugin);
 				}
 				$alternative_found = '';
 				if (isset($installPackage[mb_strtolower($package)])) {
