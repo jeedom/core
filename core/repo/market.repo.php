@@ -567,9 +567,9 @@ class repo_market {
 	public static function byFilter($_filter) {
 		$query = array_intersect_key($_filter, array_flip(array('name', 'type', 'categorie', 'certification', 'compatibility', 'cost', 'logicalId', 'author', 'timeState')));
 		$query = array_filter($query, static function ($value) { return $value !== null && $value !== ''; });
-		$query['branch'] = $_filter['status'] ?? 'stable';
-		if ($query['branch'] === 'pro') {
-			$query['branch'] = 'stable';
+		$query['branch'] = array_key_exists('status', $_filter) ? $_filter['status'] : 'stable';
+		if ($query['branch'] === null) {
+			$query['branch'] = array('stable', 'beta');
 		}
 		$limit = !empty($query['timeState']) ? 20 : null;
 		return self::catalogList('/catalog/items', $query, $limit);
@@ -661,7 +661,7 @@ class repo_market {
 		}
 
 		$path = '/catalog/items/' . rawurlencode((string) $this->getId()) . '/download?' . http_build_query(array(
-			'branch' => $_version === 'pro' ? 'stable' : $_version,
+			'branch' => $_version,
 			'jeedomVersion' => jeedom::version(), 'osVersion' => system::getOsVersion()
 		));
 		log::add('update', 'alert', __('Téléchargement de', __FILE__) . ' ' . $this->getLogicalId() . '...');
@@ -719,7 +719,6 @@ class repo_market {
 	}
 
 	public function getDatetime($_key = '', $_default = '') {
-		$_key = $_key === 'pro' ? 'stable' : $_key;
 		return utils::getJsonAttr($this->datetime, $_key, $_default);
 	}
 
@@ -789,7 +788,6 @@ class repo_market {
 	}
 
 	public function getStatus($_key = '', $_default = '') {
-		$_key = $_key === 'pro' ? 'stable' : $_key;
 		return utils::getJsonAttr($this->status, $_key, $_default);
 	}
 
