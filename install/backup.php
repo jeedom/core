@@ -211,11 +211,11 @@ try {
 			echo 'Send backup ' . $value['name'] . '...';
 			try {
 				$class::backup_send($backup_fullname);
+				echo "OK\n";
 			} catch (Exception $e) {
 				log::add('backup', 'error', $e->getMessage());
-				echo '/!\ ' . br2nl($e->getMessage()) . ' /!\\';
+				echo "***ERROR*** " . br2nl($e->getMessage()) . "\n";
 			}
-			echo "OK" . "\n";
 		}
 	}
 

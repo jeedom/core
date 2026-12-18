@@ -1093,16 +1093,24 @@ class marketClient {
 		}
 		self::backupPassword();
 		self::backup_createFolderIsNotExist();
-		$home = self::backupGpgHome();
-		$encrypted = null;
+		$encrypted = self::backupTempFile(calculPath(config::byKey('backup::path')));
 		try {
-			$encrypted = tempnam($home, 'upload-');
-			if ($encrypted === false) throw new Exception(__('Impossible de préparer la sauvegarde chiffrée.', __FILE__));
-			self::backupGpg($home, $_path, $encrypted);
+			self::backupGpg($_path, $encrypted);
 			self::cloudRequest('PUT', self::backupUrl(basename($_path) . '.gpg'), null, 1800, $encrypted);
 		} finally {
-			rrmdir($home);
+			if (is_file($encrypted)) unlink($encrypted);
 		}
+	}
+
+	// Keep large files on the backup volume. Only GPG's private home belongs in the Jeedom tmpfs.
+	private static function backupTempFile($directory) {
+		$path = tempnam($directory, '.cloud-');
+		// tempnam can silently fall back to the system temporary directory.
+		if ($path === false || dirname($path) !== realpath($directory)) {
+			if ($path !== false) unlink($path);
+			throw new Exception(__('Impossible de créer un fichier temporaire pour la sauvegarde Cloud.', __FILE__));
+		}
+		return $path;
 	}
 
 	private static function backupPassword() {
@@ -1113,28 +1121,27 @@ class marketClient {
 		}
 	}
 
-	private static function backupGpg($home, $input, $output, $decrypt = false) {
-		$password = config::byKey('market::cloud::backup::password');
-		$passphrase = tempnam($home, 'passphrase-');
-		if ($passphrase === false) {
-			throw new Exception(__('Impossible de préparer le mot de passe de la sauvegarde Cloud.', __FILE__));
+	private static function backupGpg($input, $output, $decrypt = false) {
+		// The input is already compressed. GPG also checks for write failures during the operation.
+		$size = filesize($input);
+		$free = disk_free_space(dirname($output));
+		if ($size === false || $free === false || $free < $size) {
+			throw new Exception(__('Espace disque insuffisant ou indisponible pour la sauvegarde Cloud.', __FILE__));
 		}
+		$password = config::byKey('market::cloud::backup::password');
+		$home = jeedom::getTmpFolder('market') . '/gnupg-' . bin2hex(random_bytes(8));
+		if (!mkdir($home, 0700)) throw new Exception(__('Impossible de préparer le chiffrement du backup Cloud.', __FILE__));
 		try {
-			if (dirname($passphrase) !== realpath($home) || file_put_contents($passphrase, $password) !== strlen($password)) {
+			$passphrase = self::backupTempFile($home);
+			if (file_put_contents($passphrase, $password) !== strlen($password)) {
 				throw new Exception(__('Impossible de préparer le mot de passe de la sauvegarde Cloud.', __FILE__));
 			}
 			com_shell::execute('gpg --pinentry-mode loopback --homedir ' . escapeshellarg($home)
 				. ' --batch --yes --passphrase-file ' . escapeshellarg($passphrase) . ' --output ' . escapeshellarg($output)
 				. ($decrypt ? ' -d ' : ' -c ') . escapeshellarg($input));
 		} finally {
-			unlink($passphrase);
+			rrmdir($home);
 		}
-	}
-
-	private static function backupGpgHome() {
-		$home = jeedom::getTmpFolder('market') . '/gnupg-' . bin2hex(random_bytes(8));
-		if (!mkdir($home, 0700)) throw new Exception(__('Impossible de préparer le chiffrement du backup Cloud.', __FILE__));
-		return $home;
 	}
 
 	public static function backup_clean($_path) {
@@ -1166,19 +1173,18 @@ class marketClient {
 		if (substr($_backup, -4) !== '.gpg') throw new Exception(__('Sauvegarde Cloud invalide.', __FILE__));
 		$directory = calculPath(config::byKey('backup::path'));
 		if (!is_dir($directory) && !mkdir($directory, 0770, true)) throw new Exception(__('Impossible de créer le dossier de sauvegarde.', __FILE__));
-		$path = tempnam($directory, 'cloud-download-');
-		if ($path === false) throw new Exception(__('Impossible d’écrire la sauvegarde Cloud.', __FILE__));
-		$home = null;
+		$path = self::backupTempFile($directory);
+		$restored = null;
 		try {
 			self::cloudRequest('GET', self::backupUrl($_backup), null, 1800, null, $path);
-			$home = self::backupGpgHome();
-			self::backupGpg($home, $path, $home . '/restored', true);
-			if (!rename($home . '/restored', $directory . '/cloud-' . substr($_backup, 0, -4))) {
+			$restored = self::backupTempFile($directory);
+			self::backupGpg($path, $restored, true);
+			if (!rename($restored, $directory . '/cloud-' . substr($_backup, 0, -4))) {
 				throw new Exception(__('Impossible de publier la sauvegarde déchiffrée.', __FILE__));
 			}
 		} finally {
 			if (is_file($path)) unlink($path);
-			if ($home !== null) rrmdir($home);
+			if ($restored !== null && is_file($restored)) unlink($restored);
 		}
 	}
 
