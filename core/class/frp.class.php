@@ -139,7 +139,7 @@ class frp {
 		@unlink(self::directory() . '/password');
 	}
 
-	public static function start($manual = true, $fromOpenvpn = false) {
+	public static function start($manual = true, $newSession = false) {
 		self::checkNativePlatform();
 		$settings = self::settings();
 		$fingerprint = hash('sha256',
@@ -176,8 +176,7 @@ class frp {
 				}
 			}
 		}
-		// After a switch back from OpenVPN, the previous FRP session no longer owns the route.
-		if ($hasState && ($fromOpenvpn || $blocked)) {
+		if ($hasState && ($newSession || $blocked)) {
 			unlink($stateFile);
 		}
 		$arguments = array(

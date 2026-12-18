@@ -499,7 +499,7 @@ class config {
 			throw new Exception(__('Mode DNS inconnu', __FILE__));
 		}
 		if (config::byKey('market::allowDNS') == 1) {
-			network::dns_start(true, $_value === 'frp');
+			network::dns_start(true, $_value);
 		}
 	}
 
