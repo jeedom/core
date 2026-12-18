@@ -3,6 +3,8 @@
 ## New core features
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-18 09:24:22 | Gérer les mises à jour de sécurité Debian à la demande dans OS/DB | [#3809](https://github.com/jeedom/core/pull/3809) |
+| 2026-12-18 09:00:00 | feat(update): check core branch validity and alert if missing | [#3375](https://github.com/jeedom/core/pull/3375) |
 | 2026-11-03 13:56:32 | Intégration DNS FRP : Jeego et client natif | [#3611](https://github.com/jeedom/core/pull/3611) |
 | 2026-10-14 18:19:22 | Redesigned login page | [#3579](https://github.com/jeedom/core/pull/3579) |
 | 2026-10-09 10:20:05 | Implement lost password procedure | [#3519](https://github.com/jeedom/core/pull/3519) |
@@ -44,6 +46,9 @@
 ## Fixes
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-18 11:44:29 | Dépendances : ne plus bloquer les installations imbriquées et détecter un atd arrêté | [#3817](https://github.com/jeedom/core/pull/3817) |
+| 2026-12-18 09:24:59 | Éviter les conflits entre l’installation des dépendances et les mises à jour automatiques APT | [#3808](https://github.com/jeedom/core/pull/3808) |
+| 2026-12-18 09:01:23 | fix: skip array values when replacing tags in pre/post exec actions | [#3781](https://github.com/jeedom/core/pull/3781) |
 | 2026-12-18 08:52:13 | Retrouver les plugins publiés uniquement en bêta dans la recherche Market | [#3799](https://github.com/jeedom/core/pull/3799) |
 | 2026-12-18 08:51:41 | Garantir le redémarrage de Jeedom en fin de mise à jour | [#3807](https://github.com/jeedom/core/pull/3807) |
 | 2026-12-18 08:50:31 | Ignorer les délais invalides du bloc « Dans » au lieu de lancer les actions immédiatement | [#3803](https://github.com/jeedom/core/pull/3803) |
@@ -156,6 +161,7 @@
 ## Documentations
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-18 09:24:35 | Ajouter un guide de contribution pour les agents dans AGENTS.md | [#3811](https://github.com/jeedom/core/pull/3811) |
 | 2026-10-04 09:16:21 | Update instructions for clarity and accuracy | [#3551](https://github.com/jeedom/core/pull/3551) |
 | 2026-09-25 16:15:34 | Harmonize the CI status badge in the READMEs | [#3541](https://github.com/jeedom/core/pull/3541) |
 | 2026-09-14 19:57:17 | Fix broken lightbox image paths in doc pages | [#3523](https://github.com/jeedom/core/pull/3523) |
