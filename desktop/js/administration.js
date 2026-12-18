@@ -36,6 +36,73 @@ if (!jeeFrontEnd.administration) {
         jeeFrontEnd.modifyWithoutSave = false
       }, 500)
     },
+    securityUpdates: function(operation = 'status') {
+      const panel = document.getElementById('div_securityUpdates')
+      if (!panel || panel.disabled) return
+      panel.disabled = true
+      const status = panel.querySelector('[data-status]')
+      const poll = () => {
+        if (!panel.isConnected) return
+        if (document.hidden) {
+          document.addEventListener('visibilitychange', poll, { once: true })
+        } else if (!panel.isVisible()) {
+          const observer = new ResizeObserver(() => {
+            if (!panel.isVisible()) return
+            observer.disconnect()
+            poll()
+          })
+          observer.observe(panel)
+        } else {
+          request('status')
+        }
+      }
+      const request = action => jeedom.securityUpdates({
+        operation: action,
+        confirmed: action !== 'status',
+        global: false,
+        error: error => {
+          panel.disabled = false
+          status.textContent = error.message
+        },
+        success: data => {
+          if (!panel.isConnected) return
+          if (data.busy) {
+            status.textContent = '{{Configuration en cours…}}'
+            setTimeout(poll, 2000)
+            return
+          }
+          panel.disabled = false
+          this.updateSecurityPanel(panel, data, operation)
+        }
+      })
+      request(operation)
+    },
+    updateSecurityPanel: function(panel, data, operation) {
+      const field = name => panel.querySelector('[data-' + name + ']')
+      const status = field('status')
+      if (!data.supported) {
+        status.textContent = '{{Disponible sur Debian avec systemd et sudo.}}'
+        panel.querySelectorAll('[data-operation="enable"], [data-operation="disable"]').forEach(button => button.classList.add('hidden'))
+        return
+      }
+      status.textContent = data.active ? '{{Active}}' : (data.enabled ? '{{Configuration incomplète ou planification inactive}}' : '{{Désactivée}}')
+      panel.querySelector('[data-operation="enable"]').classList.toggle('hidden', data.active)
+      panel.querySelector('[data-operation="disable"]').classList.toggle('hidden', !data.enabled)
+      field('external').classList.toggle('hidden', !data.enabled || data.managed)
+      field('history').classList.toggle('hidden', !data.enabled && !data.lastRun)
+      const date = stamp => stamp ? new Date(stamp * 1000).toLocaleString() : '{{Aucun passage enregistré}}'
+      field('lists').textContent = date(data.lastUpdate)
+      field('run').textContent = date(data.lastRun)
+      field('count').textContent = data.packages ?? '{{Indisponible}}'
+      field('lists').classList.toggle('text-danger', data.listsLate)
+      field('run').classList.toggle('text-danger', data.runLate)
+      field('late').classList.toggle('hidden', !data.listsLate && !data.runLate)
+      field('reboot').classList.toggle('hidden', !data.reboot)
+      field('reboot-recommended').classList.toggle('hidden', !data.rebootRecommended)
+      if ((operation === 'enable' && (!data.active || !data.managed)) || (operation === 'disable' && data.enabled)) {
+        jeedomUtils.showAlert({ message: '{{Échec de la configuration. Vérifiez la présence du dépôt Debian Security et consultez le journal système de jeedom-security-updates.service.}}', level: 'danger' })
+      }
+    },
     updateMarketConnection: function(state) {
       const container = document.getElementById('div_marketConnection')
       if (!container) return
@@ -510,6 +577,7 @@ jeeFrontEnd.administration.init()
 document.getElementById('in_searchConfig').addEventListener('keyup', function(event) {
   var search = this.value
   var resultDiv = document.getElementById('searchResult')
+  const hadSecurityUpdates = resultDiv.querySelector('#div_securityUpdates')
 
   //place back found els with unique span id to place them back to right place. Avoid cloning els to not break saveConfig().
   document.querySelectorAll('span[searchId]').forEach(_span => {
@@ -574,6 +642,7 @@ document.getElementById('in_searchConfig').addEventListener('keyup', function(ev
     }
   })
   jeedomUtils.dateTimePickerInit()
+  if (!hadSecurityUpdates && resultDiv.querySelector('#div_securityUpdates')) jeeP.securityUpdates()
   jeeP.initSearchLinks()
   jeedomUtils.initTooltips()
 })
@@ -752,6 +821,7 @@ document.getElementById('interfacetab').addEventListener('click', function(event
 */
 document.getElementById('tablist').addEventListener('click', function(event) {
   var _target = null
+  if (event.target.closest('[data-target="#ostab"]')) jeeP.securityUpdates()
   if (_target = event.target.closest('#bt_networkTab')) {
     var tableBody = document.getElementById('networkInterfacesTable').tBodies[0]
     if (tableBody.children.length == 0) {
@@ -1483,6 +1553,20 @@ document.getElementById('apitab').addEventListener('click', function(event) {
 /**************************OSDB***********************************/
 /*Events delegations
 */
+if (window.location.hash === '#ostab' || document.getElementById('ostab').classList.contains('active')) jeeP.securityUpdates()
+document.getElementById('div_securityUpdates')?.addEventListener('click', function(event) {
+  const button = event.target.closest('[data-operation]')
+  if (!button) return
+  const operation = button.dataset.operation
+  if (operation === 'status') return jeeP.securityUpdates()
+  const warning = operation === 'enable'
+    ? '{{Jeedom va modifier la configuration APT de toute la machine pour installer chaque jour les correctifs de sécurité Debian. Les dépôts tiers seront exclus. Des services peuvent redémarrer et vos automatismes peuvent être interrompus. La box ne redémarrera pas automatiquement. Vérifiez que vous disposez d’une sauvegarde récente. Activer maintenant ?}}'
+    : '{{Désactiver les installations automatiques par APT sur toute la machine, y compris celles configurées par l’image ou un administrateur ? Vous devrez appliquer les correctifs manuellement.}}'
+  jeeDialog.confirm(warning, confirmed => {
+    if (confirmed) jeeP.securityUpdates(operation)
+  })
+})
+
 document.getElementById('ostab').addEventListener('click', function(event) {
   var _target = null
   if (_target = event.target.closest('#bt_cleanFileSystemRight')) {

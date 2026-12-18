@@ -428,6 +428,16 @@ try {
 		ajax::success(jeedom::cleanFileSystemRight());
 	}
 
+	if (init('action') == 'securityUpdates') {
+		$operation = init('operation', 'status');
+		if ($operation === 'status') {
+			ajax::success(securityUpdates::status());
+		}
+		unautorizedInDemo();
+		securityUpdates::configure($operation, init('confirmed'));
+		ajax::success(array('supported' => true, 'busy' => true));
+	}
+
 	if (init('action') == 'consistency') {
 		unautorizedInDemo();
 		ajax::success(jeedom::consistency());

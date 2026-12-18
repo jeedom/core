@@ -1244,6 +1244,12 @@ class jeedom {
 			}
 
 			try {
+				securityUpdates::clearPreviousBootAlerts();
+			} catch (\Throwable $e) {
+				log::add('starting', 'error', log::exception($e));
+			}
+
+			try {
 				log::add('starting', 'debug', __('Consolidation de l\'historique', __FILE__));
 				history::checkCurrentValueAndHistory();
 			} catch (\Throwable $e) {
@@ -1363,6 +1369,11 @@ class jeedom {
 		}
 		try {
 			cache::clean();
+		} catch (\Throwable $e) {
+			log::add('jeedom', 'error', log::exception($e));
+		}
+		try {
+			securityUpdates::cronHourly();
 		} catch (\Throwable $e) {
 			log::add('jeedom', 'error', log::exception($e));
 		}
