@@ -116,12 +116,15 @@ class config {
 		if (isset(self::$cache[$_plugin . '::' . $_key])) {
 			unset(self::$cache[$_plugin . '::' . $_key]);
 		}
+		$postConfig = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
+		$hasPostConfig = method_exists($class, $postConfig);
+		$oldValue = $hasPostConfig ? self::byKey($_key, $_plugin) : null;
 		$defaultConfiguration = self::getDefaultConfiguration($_plugin);
 		if (isset($defaultConfiguration[$_plugin][$_key]) && $_value == $defaultConfiguration[$_plugin][$_key]) {
 			self::remove($_key, $_plugin);
-			$function = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
-			if (method_exists($class, $function)) {
-				$class::$function($_value);
+			$defaultValue = $defaultConfiguration[$_plugin][$_key];
+			if ($hasPostConfig && $oldValue !== is_json($defaultValue, $defaultValue)) {
+				$class::$postConfig($_value);
 			}
 			return true;
 		}
@@ -136,7 +139,8 @@ class config {
 		if (method_exists($class, $function)) {
 			$_value = $class::$function($_value);
 		}
-		if (self::shouldBeEncrypted($_key, $_plugin)) {
+		$encrypted = self::shouldBeEncrypted($_key, $_plugin);
+		if ($encrypted) {
 			$_value = utils::encrypt($_value);
 		}
 		$values = array(
@@ -150,9 +154,13 @@ class config {
 		plugin=:plugin';
 		DB::Prepare($sql, $values, DB::FETCH_TYPE_ROW);
 
-		$function = 'postConfig_' . str_replace(array('::', ':'), '_', $_key);
-		if (method_exists($class, $function)) {
-			$class::$function($_value);
+		if ($hasPostConfig) {
+			unset(self::$cache[$_plugin . '::' . $_key]);
+			$newValue = (string) ($encrypted ? utils::decrypt($_value) : $_value);
+			$newValue = $newValue === '' ? ($defaultConfiguration[$_plugin][$_key] ?? '') : $newValue;
+			if ($oldValue !== is_json($newValue, $newValue)) {
+				$class::$postConfig($_value);
+			}
 		}
 		return true;
 	}
