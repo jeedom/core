@@ -3,6 +3,7 @@
 ## New core features
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-11-03 13:56:32 | Intégration DNS FRP : Jeego et client natif | [#3611](https://github.com/jeedom/core/pull/3611) |
 | 2026-10-14 18:19:22 | Redesigned login page | [#3579](https://github.com/jeedom/core/pull/3579) |
 | 2026-10-09 10:20:05 | Implement lost password procedure | [#3519](https://github.com/jeedom/core/pull/3519) |
 | 2026-09-17 18:29:07 | Add input validation and update configuration fields in administratin / security | [#3517](https://github.com/jeedom/core/pull/3517) |
@@ -23,6 +24,9 @@
 ## Breaking changes
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-18 08:53:27 | Nettoyage du HTML à l'affichage des commandes info texte (XSS) | [#3797](https://github.com/jeedom/core/pull/3797) |
+| 2026-12-18 08:51:59 | Appeler les postConfig uniquement si la valeur a réellement changé | [#3806](https://github.com/jeedom/core/pull/3806) |
+| 2026-11-24 15:01:57 | Migrer les échanges du Core avec le Market vers REST | [#3648](https://github.com/jeedom/core/pull/3648) |
 | 2026-10-22 10:45:02 | Enhance widget button image handling with validation and security checks | [#3583](https://github.com/jeedom/core/pull/3583) |
 | 2026-10-22 09:07:43 | Fix inconsistent profile check in API access | [#3580](https://github.com/jeedom/core/pull/3580) |
 | 2026-10-15 18:48:03 | Docker: `latest` and standard tags now include MariaDB, `http-` tags no longer do | [#3586](https://github.com/jeedom/core/pull/3586) |
@@ -40,8 +44,38 @@
 ## Fixes
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-18 08:52:13 | Retrouver les plugins publiés uniquement en bêta dans la recherche Market | [#3799](https://github.com/jeedom/core/pull/3799) |
+| 2026-12-18 08:51:41 | Garantir le redémarrage de Jeedom en fin de mise à jour | [#3807](https://github.com/jeedom/core/pull/3807) |
+| 2026-12-18 08:50:31 | Ignorer les délais invalides du bloc « Dans » au lieu de lancer les actions immédiatement | [#3803](https://github.com/jeedom/core/pull/3803) |
+| 2026-12-18 08:50:15 | Traiter les grandes sauvegardes Cloud sur le volume des sauvegardes locales | [#3804](https://github.com/jeedom/core/pull/3804) |
+| 2026-12-18 08:49:16 | fix(history): set correct tableName for archived rows in all() | [#3377](https://github.com/jeedom/core/pull/3377) |
+| 2026-12-18 08:49:03 | Correction de l'appel à une méthode inexistante dans plan3dHeader::searchByUse | [#3653](https://github.com/jeedom/core/pull/3653) |
+| 2026-12-18 08:48:16 | Maintenir la compatibilité Luna avec Debian 11 et Node.js 22 | [#3801](https://github.com/jeedom/core/pull/3801) |
+| 2026-11-02 14:31:24 | Corrige le décodage des apostrophes dans les messages | [#3621](https://github.com/jeedom/core/pull/3621) |
+| 2026-11-02 10:54:18 | fix: renvoyer le succès des écritures et suppressions DB | [#3633](https://github.com/jeedom/core/pull/3633) |
+| 2026-11-02 10:47:10 | fix: respecter le mode de la clé API core | [#3623](https://github.com/jeedom/core/pull/3623) |
+| 2026-11-02 10:46:39 | fix: reconnaître les opérateurs de filtre DB uniquement en préfixe | [#3634](https://github.com/jeedom/core/pull/3634) |
+| 2026-11-02 10:46:16 | fix: préserver et échapper les valeurs par défaut du schéma DB | [#3635](https://github.com/jeedom/core/pull/3635) |
+| 2026-11-02 10:45:45 | fix: dédupliquer la timeline avant d’appliquer la rétention | [#3632](https://github.com/jeedom/core/pull/3632) |
+| 2026-11-02 10:45:30 | fix: migrer les liens d’objet invalides des scénarios désactivés | [#3637](https://github.com/jeedom/core/pull/3637) |
+| 2026-11-02 10:45:18 | fix: détecter et réparer les différences de clés primaires | [#3636](https://github.com/jeedom/core/pull/3636) |
+| 2026-11-02 10:43:57 | fix: renvoyer un tableau vide pour une sélection JSON vide | [#3629](https://github.com/jeedom/core/pull/3629) |
+| 2026-11-02 10:43:45 | fix: reconnaître le marqueur de chiffrement uniquement en préfixe | [#3630](https://github.com/jeedom/core/pull/3630) |
+| 2026-11-02 10:43:14 | fix: sélectionner les dossiers timeline littéralement et fiabiliser leur compteur | [#3631](https://github.com/jeedom/core/pull/3631) |
+| 2026-11-02 10:42:53 | fix: conserver la version des dépendances alternatives | [#3622](https://github.com/jeedom/core/pull/3622) |
+| 2026-11-02 10:42:39 | fix: préserver les événements des listeners lors des conversions JSON | [#3624](https://github.com/jeedom/core/pull/3624) |
+| 2026-11-02 10:42:26 | fix: conserver l’état des équipements après des désactivations répétées | [#3625](https://github.com/jeedom/core/pull/3625) |
+| 2026-11-02 10:42:05 | fix: exclure les mises à jour bloquées du compteur | [#3627](https://github.com/jeedom/core/pull/3627) |
+| 2026-11-02 10:41:42 | fix: préserver les valeurs nulles et les setters imbriqués dans a2o | [#3628](https://github.com/jeedom/core/pull/3628) |
+| 2026-11-02 10:41:27 | fix: activer les protections de relance des plugins par défaut | [#3626](https://github.com/jeedom/core/pull/3626) |
+| 2026-10-30 17:09:43 | Fix variable notifications across scopes and command name prefixes | [#3619](https://github.com/jeedom/core/pull/3619) |
+| 2026-10-30 17:07:24 | Fix stale global summary values after saving an object | [#3618](https://github.com/jeedom/core/pull/3618) |
+| 2026-10-30 17:07:08 | Preserve resolved command references in JSON action options | [#3620](https://github.com/jeedom/core/pull/3620) |
+| 2026-10-30 16:05:22 | Fix fractional deferred delays and missing scenario cancellation targets | [#3617](https://github.com/jeedom/core/pull/3617) |
+| 2026-10-30 15:41:25 | Fix event option reads and emptied listener subscriptions | [#3615](https://github.com/jeedom/core/pull/3615) |
 | 2026-10-25 19:57:29 | List serial devices only present under /dev/serial/by-id | [#3609](https://github.com/jeedom/core/pull/3609) |
 | 2026-10-24 10:33:37 | Handle OOM killer detection in cgroup v2 environments | [#3595](https://github.com/jeedom/core/pull/3595) |
+| 2026-10-21 18:26:19 | [Security] Atténuer partiellement les CVE PHP sans changer PHP | [#3594](https://github.com/jeedom/core/pull/3594) |
 | 2026-10-19 21:52:38 | Fix: scenario ajax access | [#3584](https://github.com/jeedom/core/pull/3584) |
 | 2026-10-15 18:48:38 | Increase timeout for backup cloud | [#3546](https://github.com/jeedom/core/pull/3546) |
 | 2026-10-14 18:09:06 | Remove stale update source config keys on source change | [#3575](https://github.com/jeedom/core/pull/3575) |
@@ -107,6 +141,7 @@
 ## Others
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-18 08:48:38 | fix(node package): Accélérer le contrôle des dépendances locales | [#3605](https://github.com/jeedom/core/pull/3605) |
 | 2026-09-10 09:59:13 | Chore: Update PHP version checks to require PHP 7.4 or higher | [#3509](https://github.com/jeedom/core/pull/3509) |
 | 2026-09-07 09:48:19 | Chore: clean useless filter | [#3450](https://github.com/jeedom/core/pull/3450) |
 | 2026-09-07 09:45:59 | Remove dead widget plugin template lookup | [#3447](https://github.com/jeedom/core/pull/3447) |
@@ -132,8 +167,11 @@
 ## Developer
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-11-24 15:12:53 | Update update-phpstan-baseline.yml | [#3764](https://github.com/jeedom/core/pull/3764) |
+| 2026-11-19 09:45:44 | Retirer l’intégration Jeego de develop | [#3736](https://github.com/jeedom/core/pull/3736) |
 | 2026-10-22 10:45:36 | update release notes workflow to create PR | [#3603](https://github.com/jeedom/core/pull/3603) |
 | 2026-10-22 10:11:39 | chore: bump version to 4.6.3 | [#3601](https://github.com/jeedom/core/pull/3601) |
+| 2026-10-22 09:49:53 | Merge back Master to develop after hotfix | [#3598](https://github.com/jeedom/core/pull/3598) |
 | 2026-10-22 09:40:45 | chore: update migration script for Debian 13 to 4.6.3 to avoid confli… | [#3597](https://github.com/jeedom/core/pull/3597) |
 | 2026-10-21 14:59:35 | chore: update PHP and Symfony version constraints in composer.json | [#3591](https://github.com/jeedom/core/pull/3591) |
 | 2026-09-25 13:30:53 | Chore: clean workflow | [#3530](https://github.com/jeedom/core/pull/3530) |
@@ -146,34 +184,3 @@
 | 2026-06-26 16:47:36 | Remove V4-stable-update workflow | [#3397](https://github.com/jeedom/core/pull/3397) |
 | 2026-06-23 14:25:02 | chore: merge back release to develop | [#3386](https://github.com/jeedom/core/pull/3386) |
 
-## Uncategorized
-| Merge date | Title | PR |
-| --- | --- | --- |
-| 2026-11-24 15:12:53 | Update update-phpstan-baseline.yml | [#3764](https://github.com/jeedom/core/pull/3764) |
-| 2026-11-24 15:01:57 | Migrer les échanges du Core avec le Market vers REST | [#3648](https://github.com/jeedom/core/pull/3648) |
-| 2026-11-19 09:45:44 | Retirer l’intégration Jeego de develop | [#3736](https://github.com/jeedom/core/pull/3736) |
-| 2026-11-03 13:56:32 | Intégration DNS FRP : Jeego et client natif | [#3611](https://github.com/jeedom/core/pull/3611) |
-| 2026-11-02 14:31:24 | Corrige le décodage des apostrophes dans les messages | [#3621](https://github.com/jeedom/core/pull/3621) |
-| 2026-11-02 10:54:18 | fix: renvoyer le succès des écritures et suppressions DB | [#3633](https://github.com/jeedom/core/pull/3633) |
-| 2026-11-02 10:47:10 | fix: respecter le mode de la clé API core | [#3623](https://github.com/jeedom/core/pull/3623) |
-| 2026-11-02 10:46:39 | fix: reconnaître les opérateurs de filtre DB uniquement en préfixe | [#3634](https://github.com/jeedom/core/pull/3634) |
-| 2026-11-02 10:46:16 | fix: préserver et échapper les valeurs par défaut du schéma DB | [#3635](https://github.com/jeedom/core/pull/3635) |
-| 2026-11-02 10:45:45 | fix: dédupliquer la timeline avant d’appliquer la rétention | [#3632](https://github.com/jeedom/core/pull/3632) |
-| 2026-11-02 10:45:30 | fix: migrer les liens d’objet invalides des scénarios désactivés | [#3637](https://github.com/jeedom/core/pull/3637) |
-| 2026-11-02 10:45:18 | fix: détecter et réparer les différences de clés primaires | [#3636](https://github.com/jeedom/core/pull/3636) |
-| 2026-11-02 10:43:57 | fix: renvoyer un tableau vide pour une sélection JSON vide | [#3629](https://github.com/jeedom/core/pull/3629) |
-| 2026-11-02 10:43:45 | fix: reconnaître le marqueur de chiffrement uniquement en préfixe | [#3630](https://github.com/jeedom/core/pull/3630) |
-| 2026-11-02 10:43:14 | fix: sélectionner les dossiers timeline littéralement et fiabiliser leur compteur | [#3631](https://github.com/jeedom/core/pull/3631) |
-| 2026-11-02 10:42:53 | fix: conserver la version des dépendances alternatives | [#3622](https://github.com/jeedom/core/pull/3622) |
-| 2026-11-02 10:42:39 | fix: préserver les événements des listeners lors des conversions JSON | [#3624](https://github.com/jeedom/core/pull/3624) |
-| 2026-11-02 10:42:26 | fix: conserver l’état des équipements après des désactivations répétées | [#3625](https://github.com/jeedom/core/pull/3625) |
-| 2026-11-02 10:42:05 | fix: exclure les mises à jour bloquées du compteur | [#3627](https://github.com/jeedom/core/pull/3627) |
-| 2026-11-02 10:41:42 | fix: préserver les valeurs nulles et les setters imbriqués dans a2o | [#3628](https://github.com/jeedom/core/pull/3628) |
-| 2026-11-02 10:41:27 | fix: activer les protections de relance des plugins par défaut | [#3626](https://github.com/jeedom/core/pull/3626) |
-| 2026-10-30 17:09:43 | Fix variable notifications across scopes and command name prefixes | [#3619](https://github.com/jeedom/core/pull/3619) |
-| 2026-10-30 17:07:24 | Fix stale global summary values after saving an object | [#3618](https://github.com/jeedom/core/pull/3618) |
-| 2026-10-30 17:07:08 | Preserve resolved command references in JSON action options | [#3620](https://github.com/jeedom/core/pull/3620) |
-| 2026-10-30 16:05:22 | Fix fractional deferred delays and missing scenario cancellation targets | [#3617](https://github.com/jeedom/core/pull/3617) |
-| 2026-10-30 15:41:25 | Fix event option reads and emptied listener subscriptions | [#3615](https://github.com/jeedom/core/pull/3615) |
-| 2026-10-22 09:49:53 | Merge back Master to develop after hotfix | [#3598](https://github.com/jeedom/core/pull/3598) |
-| 2026-10-21 18:26:19 | [Security] Atténuer partiellement les CVE PHP sans changer PHP | [#3594](https://github.com/jeedom/core/pull/3594) |
