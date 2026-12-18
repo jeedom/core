@@ -812,7 +812,7 @@ class plugin {
 					$action = '<a href="/index.php?v=d&p=plugin&id=' . $plugin_id . '">' . __('Configuration', __FILE__) . '</a>';
 					message::add($plugin_id, $message, $action);
 					config::save('lastDependancyInstallTime', date('Y-m-d H:i:s'), $plugin_id);
-					if (exec('which at | wc -l') == 0) {
+					if (!system::checkHasExec('at') || !system::isAtdRunning()) {
 						exec(system::getCmdSudo() . '/bin/bash ' . $script . ' >> ' . $cmd['log'] . ' 2>&1 &');
 					} else {
 						if (!file_exists($cmd['log'])) {
