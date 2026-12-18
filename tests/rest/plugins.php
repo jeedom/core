@@ -229,6 +229,11 @@ class queue {
 }
 function manifest($id) { $path = plugin::getPathById($id); if (!is_dir(dirname($path))) mkdir(dirname($path), 0775, true); file_put_contents($path, json_encode(['id' => $id])); }
 class utils {
+    public static function writeFileAtomic(string $path, string $contents, int $mode): void {
+        if (file_put_contents($path, $contents) !== strlen($contents) || !chmod($path, $mode)) {
+            throw new RuntimeException('Cannot write fixture file');
+        }
+    }
     public static function encrypt($value) { return base64_encode(openssl_encrypt($value, 'aes-256-cbc', str_repeat('k', 32), OPENSSL_RAW_DATA, str_repeat('i', 16))); }
     public static function decrypt($value) { return openssl_decrypt(base64_decode($value), 'aes-256-cbc', str_repeat('k', 32), OPENSSL_RAW_DATA, str_repeat('i', 16)); }
 }

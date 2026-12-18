@@ -3,6 +3,8 @@
 class jeehost {
 	/** Seul un refus explicite « busy » peut être retenté sans rejouer une tâche acceptée. */
 	public const BUSY = 40901;
+	public const TASK_STATUSES = array('running', 'succeeded', 'failed', 'interrupted');
+	public const IDENTIFIER_PATTERN = '/^[a-z][a-z0-9-]{0,31}$/D';
 	private const HARDWARE_CONFIG = 'jeehost::hardware';
 	/** Clé de cache d'un échec récent de /info : évite un appel HTTP (2 s) à chaque lecture. */
 	private const HARDWARE_FAILURE_CACHE = 'jeehost::hardware::failure';
@@ -238,7 +240,7 @@ class jeehost {
 	}
 
 	private static function identifier(string $value): string {
-		if (!preg_match('/^[a-z][a-z0-9-]{0,31}$/D', $value)) {
+		if (!preg_match(self::IDENTIFIER_PATTERN, $value)) {
 			throw new InvalidArgumentException(__('Identifiant de service ou d’action Jeehost invalide', __FILE__));
 		}
 		return $value;
@@ -289,17 +291,21 @@ class jeehost {
 		return self::validateTask(self::request($path, $request, 8, 202));
 	}
 
+	public static function validTaskId(mixed $id): bool {
+		return is_string($id) && preg_match('/^[a-f0-9]{32}$/D', $id) === 1;
+	}
+
 	private static function validateTask(array $task, ?string $id = null): array {
-		if (!is_string($task['id'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $task['id'])
+		if (!self::validTaskId($task['id'] ?? null)
 			|| ($id !== null && $task['id'] !== $id)
-			|| !in_array($task['status'] ?? '', array('running', 'succeeded', 'failed', 'interrupted'), true)) {
+			|| !in_array($task['status'] ?? '', self::TASK_STATUSES, true)) {
 			throw new RuntimeException(__('Réponse de tâche Jeehost invalide.', __FILE__));
 		}
 		return $task;
 	}
 
 	public static function getTask(string $id, int $timeout = 8): array {
-		if (!preg_match('/^[a-f0-9]{32}$/D', $id)) {
+		if (!self::validTaskId($id)) {
 			throw new InvalidArgumentException(__('Identifiant de tâche Jeehost invalide', __FILE__));
 		}
 		return self::validateTask(self::request('/tasks/' . $id, null, $timeout, 200), $id);
