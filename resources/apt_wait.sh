@@ -19,6 +19,11 @@ uptimeCs() {
 # Le sous-shell garde le verrou quotidien et libère son compteur en sortie.
 runInstallation() (
   [[ -d /var/lib/apt ]] || exec /bin/bash "$@"
+  # Installation lancée depuis une autre (pré-install qui installe un plugin) : un parent tient déjà le verrou.
+  # Le compteur n'existe que tant que ce parent tourne. Le partager plutôt que d'attendre son propre parent.
+  if [[ ${JEEDOM_APT_BUDGET:-} =~ ^/run/jeedom-apt\.[a-zA-Z0-9]{8}$ && -f $JEEDOM_APT_BUDGET ]]; then
+    exec /bin/bash "$@"
+  fi
   sudoCmd=()
   (( EUID == 0 )) || sudoCmd=(sudo)
   if [[ ! -e $daily ]]; then

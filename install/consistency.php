@@ -479,6 +479,13 @@ try {
 		echo "OK\n";
 	}
 
+	// Un atd arrêté bloque en silence toutes les installations de dépendances.
+	if (is_dir('/run/systemd/system') && (file_exists('/lib/systemd/system/atd.service') || file_exists('/usr/lib/systemd/system/atd.service')) && !file_exists('/etc/systemd/system/atd.service.d/jeedom.conf')) {
+		echo "Add parameter for atd service...";
+		exec('sudo mkdir -p /etc/systemd/system/atd.service.d && printf "[Service]\nRestart=always\n" | sudo tee /etc/systemd/system/atd.service.d/jeedom.conf > /dev/null && sudo systemctl daemon-reload');
+		echo "OK\n";
+	}
+
 	if (file_exists(__DIR__ . '/../.htaccess_custom')) {
 		echo "Configure custom htaccess...";
 		shell_exec('sudo rm ' . __DIR__ . '/../.htaccess;sudo cp ' . __DIR__ . '/../.htaccess_custom ' . __DIR__ . '/../.htaccess');

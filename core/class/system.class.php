@@ -650,7 +650,11 @@ class system {
 			$command .= ' ' . escapeshellarg(self::packageProgressFile($_plugin));
 		}
 		$command .= ' >> ' . escapeshellarg($log) . ' 2>&1';
-		if (!self::checkHasExec('at')) {
+		$hasAt = self::checkHasExec('at');
+		if (!$hasAt || !self::isAtdRunning()) {
+			if ($hasAt) {
+				file_put_contents($log, __('Le service atd ne répond pas : installation lancée sans at.', __FILE__) . "\n", FILE_APPEND);
+			}
 			exec(self::getCmdSudo() . '/bin/bash -c ' . escapeshellarg($command) . ' >/dev/null 2>&1 &');
 			return;
 		}
@@ -664,6 +668,16 @@ class system {
 			}
 			throw new Exception(__('Impossible de planifier l’installation des dépendances.', __FILE__));
 		}
+	}
+
+	// Sans atd, at accepte la tâche et répond 0, mais elle ne part jamais.
+	public static function isAtdRunning(): bool {
+		$pid = (int) @file_get_contents('/run/atd.pid');
+		if ($pid > 0 && file_exists('/proc/' . $pid)) {
+			return true;
+		}
+		exec(self::getCmdSudo() . 'systemctl start atd > /dev/null 2>&1', $output, $status);
+		return $status === 0;
 	}
 
 	private static function writePackageScript(string $_contents): string {
