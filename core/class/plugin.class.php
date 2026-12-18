@@ -1330,11 +1330,19 @@ class plugin {
 	public static function jeehostServiceStatus(string $service, int $timeout = 8): array {
 		try {
 			$state = jeehost::getService($service, $timeout);
-			if (!empty($state['observation_busy']) || ($state['status'] ?? '') === 'busy') {
-				return array('status' => 'busy', 'error' => __('Une opération Jeehost est en cours.', __FILE__));
-			}
-			if (empty($state['status']) || !is_string($state['status']) || ($state['id'] ?? $service) !== $service) {
+			$busy = !empty($state['observation_busy']) || ($state['status'] ?? '') === 'busy';
+			if (($state['id'] ?? $service) !== $service || (!$busy && (empty($state['status']) || !is_string($state['status'])))) {
 				return array('status' => 'unavailable', 'error' => __('État du service Jeehost invalide.', __FILE__));
+			}
+			if ($busy) {
+				// Le dernier relevé est informatif. Il ne doit jamais servir à choisir une action.
+				$result = array('status' => 'busy', 'error' => __('Une opération Jeehost est en cours.', __FILE__));
+				$operation = $state['operation'] ?? null;
+				if (($state['id'] ?? '') === $service && is_string($operation['task_id'] ?? null)
+					&& preg_match('/^[a-f0-9]{32}$/D', $operation['task_id']) && is_string($operation['action'] ?? null)) {
+					$result['operation'] = array('task_id' => $operation['task_id'], 'action' => $operation['action']);
+				}
+				return $result + array_intersect_key($state, array_flip(array('last_status', 'observed_at', 'observation_busy', 'mutation_busy')));
 			}
 			if (isset($state['error'])) {
 				$state['error'] = is_string($state['error']) ? substr(jeehost::redact($state['error']), 0, 512) : '';
@@ -1348,10 +1356,22 @@ class plugin {
 		}
 	}
 
-	/** L'hôte sérialise toutes les opérations. Un verrou seul n'identifie donc pas notre installation. */
+	/** Préférer l’action observée par Jeehost. Le cache reste utile avant son lancement et sur un hôte plus ancien. */
 	public static function jeehostDaemonInfo(string $service, string $name): array {
 		$state = self::jeehostServiceStatus($service);
 		$status = $state['status'];
+		if ($status === 'busy' && isset($state['operation'])) {
+			$messages = array(
+				'install' => __('Installation de %s en cours dans Jeehost.', __FILE__),
+				'update' => __('Mise à jour de %s en cours dans Jeehost.', __FILE__),
+				'configure' => __('Configuration de %s en cours dans Jeehost.', __FILE__),
+				'recreate' => __('Recréation de %s en cours dans Jeehost.', __FILE__),
+				'revert' => __('Restauration de %s en cours dans Jeehost.', __FILE__),
+			);
+			$message = $messages[$state['operation']['action']] ?? null;
+			return array('state' => $message === null ? 'busy' : 'in_progress', 'launchable' => 'nok',
+				'launchable_message' => $message === null ? $state['error'] : sprintf($message, $name));
+		}
 		$installation = cache::byKey('jeehost::installation::' . $service)->getValue();
 		if ($installation === 'queued' && in_array($status, array('not-installed', 'created', 'exited', 'missing', 'pending', 'busy'), true)) {
 			$status = 'in_progress';
@@ -1395,6 +1415,9 @@ class plugin {
 			throw new RuntimeException($state['error'] ?? __('Arrêt du service Jeehost impossible.', __FILE__));
 		}
 		if (!empty($state['installed']) && !in_array($state['status'], array('created', 'exited', 'missing', 'stopped', 'dead'), true)) {
+			if (!empty($state['mutation_busy'])) {
+				throw new RuntimeException(__('Une opération Jeehost est en cours.', __FILE__), jeehost::BUSY);
+			}
 			self::runJeehostAction($service, 'stop', array(), $timeout);
 		}
 	}
@@ -1460,11 +1483,12 @@ class plugin {
 			try {
 				$registered ??= jeehost::registerPluginService($this->getId(), $service);
 				$state = self::jeehostServiceStatus($service);
-				if ($state['status'] === 'busy') {
-					throw new RuntimeException($state['error'], jeehost::BUSY);
-				}
 				if (in_array($state['status'], array('unavailable', 'conflict', 'unsupported'), true)) {
 					throw new RuntimeException($state['error'] ?? __('Service Jeehost indisponible.', __FILE__));
+				}
+				// Une autre opération laisse le service observable mais interdit encore les écritures.
+				if ($state['status'] === 'busy' || !empty($state['mutation_busy'])) {
+					throw new RuntimeException($state['error'] ?? __('Une opération Jeehost est en cours.', __FILE__), jeehost::BUSY);
 				}
 				if (!$registered && $state['status'] === 'not-installed' && !isset($state['id'])) {
 					throw new RuntimeException(__('Mettez Jeehost à jour pour déclarer ce service.', __FILE__));
