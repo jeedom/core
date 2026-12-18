@@ -1,13 +1,34 @@
 <?php
 
 class jeehost {
+	/** Seul un refus explicite « busy » peut être retenté sans rejouer une tâche acceptée. */
+	public const BUSY = 40901;
 	private const HARDWARE_CONFIG = 'jeehost::hardware';
 	/** Clé de cache d'un échec récent de /info : évite un appel HTTP (2 s) à chaque lecture. */
 	private const HARDWARE_FAILURE_CACHE = 'jeehost::hardware::failure';
 	private const HARDWARE_FAILURE_LIFETIME = 60;
 
 	public static function isDetected(): bool {
+		self::loadEnvironment();
 		return (string) getenv('JEEHOST_API_URL') !== '' || (string) getenv('JEEHOST_API_KEY') !== '';
+	}
+
+	/** Apache et les scripts de dépendances peuvent perdre l'environnement du conteneur. */
+	private static function loadEnvironment(): void {
+		static $checked = false;
+		if ($checked || !is_file('/.dockerenv') || (getenv('JEEHOST_API_URL') && getenv('JEEHOST_API_KEY'))) {
+			return;
+		}
+		$checked = true;
+		$environment = @file_get_contents('/proc/1/environ');
+		if ($environment === false && function_exists('shell_exec')) {
+			$environment = shell_exec("sudo -n /usr/bin/grep -azE '^JEEHOST_API_(URL|KEY)=.' /proc/1/environ 2>/dev/null");
+		}
+		foreach (explode("\0", (string) $environment) as $entry) {
+			if (preg_match('/^(JEEHOST_API_(?:URL|KEY))=.+$/D', $entry, $matches) && (string) getenv($matches[1]) === '') {
+				putenv($entry);
+			}
+		}
 	}
 
 	public static function getHardwareName(): string {
@@ -131,17 +152,22 @@ class jeehost {
 		return $models[preg_replace('/ Rev [0-9.]+$/D', '', $model)] ?? 'rpi';
 	}
 
-	public static function checkConfiguration(): void {
-		self::credentials();
+	public static function checkConfiguration(bool $requireGeneratedKey = false): void {
+		$api = self::credentials();
+		if ($requireGeneratedKey && (!preg_match('/^[a-f0-9]{64}$/D', $api['key']) || !parse_url($api['url'], PHP_URL_PORT))) {
+			throw new RuntimeException(__('Configuration de l’API Jeehost invalide.', __FILE__));
+		}
 	}
 
 	private static function credentials(): array {
+		self::loadEnvironment();
 		$url = rtrim((string) getenv('JEEHOST_API_URL'), '/');
 		$key = (string) getenv('JEEHOST_API_KEY');
 		$parts = parse_url($url) ?: array();
 		$localApi = ($parts['scheme'] ?? '') === 'http'
 			&& in_array($parts['host'] ?? '', array('127.0.0.1', '[::1]'), true)
-			&& ($parts['path'] ?? '') === '/api/v1';
+			&& ($parts['path'] ?? '') === '/api/v1'
+			&& !isset($parts['user']) && !isset($parts['pass']) && !isset($parts['query']) && !isset($parts['fragment']);
 
 		if (!$localApi || $key === '') {
 			throw new Exception(__('Configuration de l’API locale Jeehost absente ou invalide', __FILE__));
@@ -149,10 +175,21 @@ class jeehost {
 		return array('url' => $url, 'key' => $key);
 	}
 
-	public static function request(string $path, ?array $body = null, int $timeout = 8): array {
+	public static function redact(string $message): string {
+		return str_replace((string) getenv('JEEHOST_API_KEY'), '[masquée]', $message);
+	}
+
+	public static function request(string $path, ?array $body = null, int $timeout = 8, ?int $expected = null): array {
 		list($code, $response) = self::exchange($path, $body, $timeout);
 		$result = is_string($response) ? json_decode($response, true) : null;
-		if ($code < 200 || $code >= 300 || !is_array($result)) {
+		if ($code < 200 || $code >= 300 || ($expected !== null && $code !== $expected) || !is_array($result)) {
+			// Une tâche acceptée ne doit jamais être relancée sur erreur de lecture de son état.
+			if ($code === 409 && ($result['error']['code'] ?? '') === 'busy' && str_starts_with($path, '/services/')) {
+				throw new RuntimeException(__('Une opération Jeehost est en cours.', __FILE__), self::BUSY);
+			}
+			if (is_string($result['error']['message'] ?? null)) {
+				throw new RuntimeException(substr(self::redact($result['error']['message']), 0, 512), $code);
+			}
 			throw new Exception(__('API locale Jeehost indisponible ou requête refusée', __FILE__) . ' (HTTP ' . $code . ')', $code);
 		}
 		return $result;
@@ -207,8 +244,8 @@ class jeehost {
 		return $value;
 	}
 
-	public static function getService(string $service): array {
-		return self::request('/services/' . self::identifier($service));
+	public static function getService(string $service, int $timeout = 8): array {
+		return self::request('/services/' . self::identifier($service), null, $timeout, 200);
 	}
 
 	public static function registerPluginService(string $plugin, string $service): bool {
@@ -238,22 +275,34 @@ class jeehost {
 		if ($status === 404 && ($result->error->code ?? '') === 'not_found') {
 			return null;
 		}
+		if ($status === 409 && ($result->error->code ?? '') === 'busy') {
+			throw new RuntimeException(__('Une opération Jeehost est en cours.', __FILE__), self::BUSY);
+		}
 		if ($status !== 200 || ($result->id ?? '') !== $service) {
-			throw new RuntimeException($result->error->message ?? __('Déclaration du service Jeehost refusée', __FILE__), $status);
+			throw new RuntimeException(self::redact($result->error->message ?? __('Déclaration du service Jeehost refusée', __FILE__)), $status);
 		}
 		return hash('sha256', $contents);
 	}
 
 	public static function serviceAction(string $service, string $action, array $request = array()): array {
 		$path = '/services/' . self::identifier($service) . '/actions/' . self::identifier($action);
-		return self::request($path, $request);
+		return self::validateTask(self::request($path, $request, 8, 202));
+	}
+
+	private static function validateTask(array $task, ?string $id = null): array {
+		if (!is_string($task['id'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $task['id'])
+			|| ($id !== null && $task['id'] !== $id)
+			|| !in_array($task['status'] ?? '', array('running', 'succeeded', 'failed', 'interrupted'), true)) {
+			throw new RuntimeException(__('Réponse de tâche Jeehost invalide.', __FILE__));
+		}
+		return $task;
 	}
 
 	public static function getTask(string $id, int $timeout = 8): array {
 		if (!preg_match('/^[a-f0-9]{32}$/D', $id)) {
 			throw new InvalidArgumentException(__('Identifiant de tâche Jeehost invalide', __FILE__));
 		}
-		return self::request('/tasks/' . $id, null, $timeout);
+		return self::validateTask(self::request('/tasks/' . $id, null, $timeout, 200), $id);
 	}
 
 	public static function waitTask(string $id, int $timeout = 20): array {
