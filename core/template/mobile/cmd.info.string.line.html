@@ -1,5 +1,5 @@
 <div class="cmd cmd-widget" data-type="info" data-subtype="string" data-template="default" data-version="#version#" data-eqLogic_id="#eqLogic_id#" data-cmd_id="#id#" data-cmd_uid="#uid#">
-  <span class="cmdName #hide_name#">#name_display#</span> <strong class="state">#state#</strong>
+  <span class="cmdName #hide_name#">#name_display#</span> <strong class="state">#state_html#</strong>
   <script>
     jeedom.cmd.addUpdateFunction('#id#',function(_options) {
       cmd = $('.cmd[data-cmd_id=#id#]')
@@ -19,6 +19,6 @@
       }
     });
     
-    jeedom.cmd.refreshValue([{cmd_id :'#id#',value: '#value#', display_value: '#state#', valueDate: '#valueDate#', collectDate: '#collectDate#', alertLevel: '#alertLevel#', unit: '#unite#'}])
+    jeedom.cmd.refreshValue([{cmd_id :'#id#',value: #value_json#, display_value: #state_json#, valueDate: '#valueDate#', collectDate: '#collectDate#', alertLevel: '#alertLevel#', unit: '#unite#'}])
   </script>
 </div>

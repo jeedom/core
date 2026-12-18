@@ -38,7 +38,7 @@ try {
 	if ($request == '') {
 		$request = file_get_contents("php://input");
 	}
-	log::add('apipro', 'info', secureXSS($request) . ' - IP :' . $IP);
+	log::add('apipro', 'info', $request . ' - IP :' . $IP);
 
 	$jsonrpc = new jsonrpc($request);
 
@@ -68,7 +68,7 @@ try {
 	}
 
 	if (isset($params['plugin']) && $params['plugin'] != '') {
-		log::add('api', 'info', 'Demande pour le plugin : ' . secureXSS($params['plugin']));
+		log::add('api', 'info', 'Demande pour le plugin : ' . $params['plugin']);
 		include_file('core', $params['plugin'], 'api', $params['plugin']);
 	} else {
 		/*             * ***********************Ping********************************* */

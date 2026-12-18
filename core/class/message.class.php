@@ -250,28 +250,25 @@ class message {
 		return $this->plugin;
 	}
 
-	public function getMessage($display = false) {
-		if ($display === true) {
-			$display = html_entity_decode(
-				str_replace('&apos;', '&#039;', $this->message),
-				ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
-				'UTF-8'
-			);
-			return strip_tags($display, '<i><a>');
+	private static function formatForDisplay($_text) {
+		$display = html_entity_decode(
+			str_replace('&apos;', '&#039;', (string) $_text),
+			ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
+			'UTF-8'
+		);
+		// During an upgrade, the previous Core may already have loaded utils.
+		if (!method_exists('utils', 'sanitizeHtml')) {
+			return htmlspecialchars($display, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
 		}
-		return $this->message;
+		return utils::sanitizeHtml($display, array('i', 'a'));
+	}
+
+	public function getMessage($display = false) {
+		return $display === true ? self::formatForDisplay($this->message) : $this->message;
 	}
 
 	public function getAction($display = false) {
-		if ($display === true) {
-			$display = html_entity_decode(
-				str_replace('&apos;', '&#039;', $this->action),
-				ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401,
-				'UTF-8'
-			);
-			return strip_tags($display, '<i><a>');
-		}
-		return $this->action;
+		return $display === true ? self::formatForDisplay($this->action) : $this->action;
 	}
 
 	public function getOccurrences() {
