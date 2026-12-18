@@ -31,9 +31,7 @@
 - **Designs** : correction des widgets en double dans les zones de survol et de clic. Vérifiez la position de vos widgets dans ces zones
 - **Batterie** : les états et messages de niveau de batterie ont été revus
 - **Supprimé** : la mise à jour du système et des paquets depuis Jeedom *(remplacée par les mises à jour de sécurité Debian)*, l'envoi des historiques vers InfluxDB, et le support du serveur web nginx
-- **Node.js** : la version 22 minimum est installée automatiquement si besoin
 - **Mots de passe** : leur stockage est renforcé. La conversion se fait automatiquement à la prochaine connexion, sans action de votre part
-- [Docker] Les images `latest` et standards incluent désormais MariaDB, les images `http-` ne l'incluent plus
 
 ### Corrections
 
@@ -41,7 +39,6 @@
 - **Scénarios** : un délai invalide dans un bloc « Dans » n'exécute plus les actions immédiatement. Correction des délais à virgule, de l'annulation des actions programmées et des déclencheurs suivis d'un espace
 - **Variables et résumés** : valeurs et notifications correctement mises à jour
 - **Sauvegardes** : les grandes sauvegardes Cloud n'échouent plus faute de place, et la sauvegarde du jour n'est plus supprimée quand la taille maximale est atteinte
-- **Market** : les plugins disponibles uniquement en bêta sont trouvés par la recherche
 - **Dépendances des plugins** : plus de blocage quand un plugin en installe un autre, ou quand le planificateur du système est arrêté
 - **Ports série** : seuls les périphériques réellement présents sont proposés
 - **Accès externe** : l'adresse n'affiche plus « http: » après l'activation du DNS Jeedom
