@@ -20,6 +20,9 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
+require_once dirname(__DIR__) . '/core/class/system.class.php';
+
+$backupLock = system::lockBackup();
 
 echo "[START BACKUP]\n";
 $starttime = strtotime('now');
@@ -278,6 +281,9 @@ try {
 	echo 'Details : ' . print_r($e->getTrace(), true);
 	echo "[END BACKUP ERROR]\n";
 	throw $e;
+} finally {
+	flock($backupLock, LOCK_UN);
+	fclose($backupLock);
 }
 
 function updateOlderFile(array &$older, string $filePath) {

@@ -945,12 +945,47 @@ class jeedom {
 
 	public static function backup(bool $_background = false) {
 		if ($_background) {
-			log::clear('backup');
-			$cmd = __DIR__ . '/../../install/backup.php';
-			$cmd .= ' >> ' . log::getPathToLog('backup') . ' 2>&1 &';
-			system::php($cmd, true);
+			self::runBackupInBackground('backup');
 		} else {
 			require_once __DIR__ . '/../../install/backup.php';
+		}
+	}
+
+	private static function runBackupInBackground(string $_action, string $_backup = '') {
+		$lock = system::lockBackup();
+		try {
+			$command = system::getCmdSudo() . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
+			if ($_backup !== '') {
+				$command .= ' ' . escapeshellarg('backup=' . $_backup);
+			}
+			$log = log::getPathToLog($_action);
+			log::clear($_action);
+			if ($_action === 'restore' && PHP_SAPI !== 'cli') {
+				// Only the initiating browser can read this log without access to the database.
+				$command .= ' restoreTracking=1';
+				$token = bin2hex(random_bytes(32));
+				$expires = time() + 86400;
+				if (file_put_contents($log, '[RESTORE ' . hash('sha256', $token) . ' ' . $expires . "]\n") === false) {
+					throw new RuntimeException('Impossible d’initialiser le suivi de restauration.');
+				}
+				setcookie('jeedom_restore', $token, [
+					'expires' => $expires, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict',
+					'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
+				]);
+			}
+			// Reserve the log before launching. The script keeps the same lock until it finishes.
+			$descriptors = [
+				0 => ['file', '/dev/null', 'r'],
+				1 => ['file', $log, 'a'],
+				2 => ['redirect', 1],
+				3 => $lock,
+			];
+			$process = proc_open(['/bin/sh', '-c', $command . ' <&3 3<&- &'], $descriptors, $pipes);
+			if (!is_resource($process) || proc_close($process) !== 0) {
+				throw new RuntimeException('Impossible de lancer l’opération de sauvegarde.');
+			}
+		} finally {
+			fclose($lock);
 		}
 	}
 
@@ -998,13 +1033,7 @@ class jeedom {
 			throw new Exception(__('Impossible de trouver le fichier :', __FILE__) . ' ' . basename($_backup));
 		}
 		if ($_background) {
-			log::clear('restore');
-			$cmd = __DIR__ . '/../../install/restore.php';
-			if ($_backup !== '') {
-				$cmd .= ' ' . escapeshellarg('backup=' . $_backup);
-			}
-			$cmd .= ' >> ' . log::getPathToLog('restore') . ' 2>&1 &';
-			system::php($cmd, true);
+			self::runBackupInBackground('restore', $_backup);
 		} else {
 			global $BACKUP_FILE;
 			$BACKUP_FILE = $_backup;

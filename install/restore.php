@@ -20,49 +20,39 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
+require_once dirname(__DIR__) . '/core/class/system.class.php';
+
+$backupLock = system::lockBackup();
 
 echo "[START RESTORE]\n";
 $starttime = strtotime('now');
 
+$restart = false;
+$pendingFiles = [];
 try {
-	require_once __DIR__ . '/../core/php/core.inc.php';
+	global $CONFIG, $BACKUP_FILE;
+	require_once __DIR__ . '/../core/config/common.config.php';
+	require_once __DIR__ . '/../core/class/DB.class.php';
+	// A previous import may have stopped after DROP TABLE config. In that case even
+	// loading the translations in core.inc.php would prevent a retry from the CLI.
+	$hasConfig = (bool) DB::Prepare("SHOW TABLES LIKE 'config'", array());
+	if ($hasConfig) {
+		require_once __DIR__ . '/../core/php/core.inc.php';
+	} else {
+		echo "Missing config table, restoring without loading Jeedom.\n";
+	}
 	echo "***************Begin Jeedom restore " . date('Y-m-d H:i:s') . "***************\n";
 
-	try {
-		echo "Send begin restore event...";
-		jeedom::event('begin_restore', true);
-		echo "OK\n";
-	} catch (Exception $e) {
-		echo '***ERROR*** ' . $e->getMessage();
-	}
-
-	global $CONFIG;
-	global $BACKUP_FILE;
+	$backupPath = $hasConfig ? config::byKey('backup::path') : 'backup';
 	if (isset($BACKUP_FILE)) {
 		$_GET['backup'] = $BACKUP_FILE;
 	}
 	if (!isset($_GET['backup']) || $_GET['backup'] == '') {
-		if (substr(config::byKey('backup::path'), 0, 1) != '/') {
-			$backup_dir = __DIR__ . '/../' . config::byKey('backup::path');
-		} else {
-			$backup_dir = config::byKey('backup::path');
-		}
-		if (!file_exists($backup_dir)) {
-			mkdir($backup_dir, 0770, true);
-		}
-		$backup = null;
-		$mtime = null;
-		foreach (scandir($backup_dir) as $file) {
-			if ($file != "." && $file != ".." && $file != ".htaccess" && strpos($file, '.tar.gz') !== false) {
-				$s = stat($backup_dir . '/' . $file);
-				if ($backup === null || $mtime === null) {
-					$backup = $backup_dir . '/' . $file;
-					$mtime = $s['mtime'];
-				}
-				if ($mtime < $s['mtime']) {
-					$backup = $backup_dir . '/' . $file;
-					$mtime = $s['mtime'];
-				}
+		$backup_dir = substr($backupPath, 0, 1) == '/' ? $backupPath : __DIR__ . '/../' . $backupPath;
+		$backup = '';
+		foreach (glob($backup_dir . '/*.tar.gz') ?: [] as $file) {
+			if (is_file($file) && ($backup === '' || filemtime($file) > filemtime($backup))) {
+				$backup = $file;
 			}
 		}
 	} else {
@@ -71,17 +61,21 @@ try {
 	if (substr($backup, 0, 1) != '/') {
 		$backup = __DIR__ . '/../' . $backup;
 	}
-
-	if (!file_exists($backup)) {
-		throw new Exception('Backup not found.' . $backup);
+	if (!is_file($backup) || !is_readable($backup)) {
+		throw new Exception('Backup not found: ' . $backup);
 	}
 
-	try {
+	if ($hasConfig) {
+		try {
+			echo "Send begin restore event...";
+			jeedom::event('begin_restore', true);
+			echo "OK\n";
+		} catch (Exception $e) {
+			echo '***ERROR*** ' . $e->getMessage() . "\n";
+		}
 		echo "Checking rights...";
 		jeedom::cleanFileSystemRight();
 		echo "OK\n";
-	} catch (Exception $e) {
-		echo '***ERROR*** ' . $e->getMessage();
 	}
 
 	$jeedom_dir = realpath(__DIR__ . '/../');
@@ -91,17 +85,25 @@ try {
 	echo "Backup database access configuration...";
 
 	if (!copy(__DIR__ . '/../core/config/common.config.php', '/tmp/common.config.php')) {
-		echo 'Cannot copy ' . __DIR__ . "/../core/config/common.config.php\n";
+		throw new RuntimeException('Cannot copy the database configuration.');
 	}
-
 	echo "OK\n";
 
-	try {
-		jeedom::stop();
-	} catch (Exception $e) {
-		$e->getMessage();
+	if ($hasConfig) {
+		$restart = true;
+		try {
+			jeedom::stop();
+		} catch (Exception $e) {
+			// A partial restore may also be missing cron or scenario tables.
+			echo 'Error stopping Jeedom: ' . $e->getMessage() . "\n";
+		}
 	}
 
+	// Do not mistake a dump left by an earlier backup for the one in the archive.
+	$dump = $jeedom_dir . '/DB_backup.sql';
+	if (file_exists($dump) && !unlink($dump)) {
+		throw new RuntimeException('Cannot remove the previous DB_backup.sql.');
+	}
 	echo "Unpacking backup...";
 	$excludes = array(
 		'tmp',
@@ -112,16 +114,45 @@ try {
 		'.log',
 		'core/config/common.config.php',
 		'/vendor',
-		config::byKey('backup::path'),
+		$backupPath,
 	);
+	if (isset($_GET['restoreTracking'])) {
+		$excludes[] = 'restoring.php';
+	}
 	$exclude = '';
 	foreach ($excludes as $folder) {
-		$exclude .= ' --exclude="' . $folder . '"';
+		$exclude .= ' --exclude=' . escapeshellarg($folder);
 	}
-	$rc = 0;
-	system('cd ' . $jeedom_dir . '; tar xfz ' . escapeshellarg($backup) . ' ' . $exclude);
+	// Older archives contain scripts without the lock. Install them only after a successful restore.
+	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
+	$deferred = [
+		'index.php', 'restoring.php', 'install/backup.php', 'install/restore.php',
+		'core/class/system.class.php', 'core/class/jeedom.class.php',
+	];
+	foreach ($deferred as $file) {
+		$pending = $prefix . basename($file);
+		$pendingFiles[$jeedom_dir . '/' . $pending] = $jeedom_dir . '/' . $file;
+		$exclude .= ' --transform=' . escapeshellarg('flags=r;s|^\(\./\)\?' . preg_quote($file, '|') . '$|' . $pending . '|');
+	}
+	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar xfz ' . escapeshellarg($backup) . $exclude, $rc);
+	if ($rc !== 0) {
+		throw new RuntimeException('Unable to unpack the backup (exit code ' . $rc . ').');
+	}
+	if (!is_file($dump) || is_link($dump) || !is_readable($dump)) {
+		throw new RuntimeException('Missing or empty DB_backup.sql.');
+	}
+	system("sed -i '1{/999999.*sandbox/d}' " . escapeshellarg($dump), $rc);
+	if ($rc !== 0) {
+		throw new RuntimeException('Unable to prepare DB_backup.sql (exit code ' . $rc . ').');
+	}
+	clearstatcache(true, $dump);
+	if (!filesize($dump)) {
+		throw new RuntimeException('Missing or empty DB_backup.sql.');
+	}
+	if (!exec('command -v mysql')) {
+		throw new RuntimeException('Cannot find the mysql client.');
+	}
 	echo "OK\n";
-
 
 	if (exec('which composer | wc -l') == 0) {
 		echo "\nNeed to install composer...";
@@ -133,7 +164,7 @@ try {
 		shell_exec('export COMPOSER_HOME="/tmp/composer";export COMPOSER_ALLOW_SUPERUSER=1;' . system::getCmdSudo() . ' composer self-update > /dev/null 2>&1');
 		shell_exec('cd ' . __DIR__ . '/../;export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . system::getCmdSudo() . ' composer update --no-interaction --no-plugins --no-scripts --no-ansi --no-dev --no-progress --optimize-autoloader --with-all-dependencies --no-cache > /dev/null 2>&1');
 		shell_exec(system::getCmdSudo() . ' rm /tmp/composer 2>/dev/null');
-		if (method_exists('jeedom', 'cleanFileSystemRight')) {
+		if ($hasConfig) {
 			jeedom::cleanFileSystemRight();
 		}
 		echo "OK\n";
@@ -142,41 +173,38 @@ try {
 	}
 	echo "[PROGRESS][58]\n";
 
-	if (!file_exists($jeedom_dir . "/DB_backup.sql")) {
-		throw new Exception('Cannot find database backup file : DB_backup.sql');
-	}
 	echo "Deleting database...";
 	$tables = DB::Prepare("SHOW TABLES", array(), DB::FETCH_TYPE_ALL);
-	echo "Disabling constraints...";
-	DB::Prepare("SET foreign_key_checks = 0", array(), DB::FETCH_TYPE_ROW);
-	echo "OK\n";
-	foreach ($tables as $table) {
-		$table = array_values($table)[0];
-		echo "Deleting table : " . $table . ' ...';
-		DB::Prepare('DROP TABLE IF EXISTS `' . $table . '`', array(), DB::FETCH_TYPE_ROW);
-		echo "OK\n";
+	DB::Prepare("SET foreign_key_checks = 0", array());
+	$restart = false;
+	try {
+		foreach ($tables as $table) {
+			$table = array_values($table)[0];
+			echo "Deleting table : " . $table . ' ...';
+			DB::Prepare('DROP TABLE IF EXISTS `' . str_replace('`', '``', $table) . '`', array());
+			echo "OK\n";
+		}
+	} finally {
+		DB::Prepare("SET foreign_key_checks = 1", array());
 	}
 
 	echo "Restoring database from backup...";
-
+	$connection = [
+		'--user=' . escapeshellarg($CONFIG['db']['username']),
+		'--password=' . escapeshellarg($CONFIG['db']['password']),
+	];
 	if (isset($CONFIG['db']['unix_socket'])) {
-		$str_db_connexion = "--socket=" . $CONFIG['db']['unix_socket'] . " --user=" . $CONFIG['db']['username'] . " --password='" . $CONFIG['db']['password'] . "' " . $CONFIG['db']['dbname'];
-	} else {
-		if ($CONFIG['db']['host'] == 'localhost' && $CONFIG['db']['port'] == 3306) {
-			$str_db_connexion = "--user=" . $CONFIG['db']['username'] . " --password='" . $CONFIG['db']['password'] . "' " . $CONFIG['db']['dbname'];
-		} else {
-			$str_db_connexion = "--host=" . $CONFIG['db']['host'] . " --port=" . $CONFIG['db']['port'] . " --user=" . $CONFIG['db']['username'] . " --password='" . $CONFIG['db']['password'] . "' " . $CONFIG['db']['dbname'];
-		}
+		$connection[] = '--socket=' . escapeshellarg($CONFIG['db']['unix_socket']);
+	} elseif ($CONFIG['db']['host'] !== 'localhost' || $CONFIG['db']['port'] != 3306) {
+		$connection[] = '--host=' . escapeshellarg($CONFIG['db']['host']);
+		$connection[] = '--port=' . (int) $CONFIG['db']['port'];
 	}
-	shell_exec("sed -i '1{/999999.*sandbox/d}' " . $jeedom_dir . "/DB_backup.sql");
-	shell_exec("mysql " . $str_db_connexion . "  < " . $jeedom_dir . "/DB_backup.sql");
-	echo "OK\n";
-
-	echo "Enable back constraints...";
-	try {
-		DB::Prepare("SET foreign_key_checks = 1", array(), DB::FETCH_TYPE_ROW);
-	} catch (Exception $e) {
+	$connection[] = escapeshellarg($CONFIG['db']['dbname']);
+	system('mysql ' . implode(' ', $connection) . ' < ' . escapeshellarg($dump), $rc);
+	if ($rc !== 0) {
+		throw new RuntimeException('Unable to import the database (exit code ' . $rc . ').');
 	}
+	DB::Prepare('SELECT 1 FROM config LIMIT 1', array());
 	echo "OK\n";
 
 	if (!file_exists(__DIR__ . '/../core/config/common.config.php')) {
@@ -185,6 +213,11 @@ try {
 		echo "OK\n";
 	}
 
+	if (!$hasConfig) {
+		require_once __DIR__ . '/../core/php/core.inc.php';
+		jeedom::cleanFileSystemRight();
+	}
+	$restart = true;
 	echo "Restoring cache...";
 	try {
 		cache::restore();
@@ -196,7 +229,8 @@ try {
 		$plugin_id = null;
 		try {
 			$plugin_id = $plugin->getId();
-			$dependancy_info = $plugin->dependancy_info(true);
+			echo 'Checking plugin dependencies: ' . $plugin_id . "\n";
+			$plugin->dependancy_info(true);
 			if (method_exists($plugin_id, 'restore')) {
 				echo 'Restoring Plugin: ' . $plugin_id . '...';
 				$plugin_id::restore();
@@ -222,11 +256,8 @@ try {
 		echo "***ERROR*** " . $ex->getMessage() . "\n";
 	}
 
-	try {
-		jeedom::start();
-	} catch (Exception $e) {
-		echo $e->getMessage();
-	}
+	$restart = false;
+	jeedom::start();
 
 	try {
 		echo "Sending end restore event...";
@@ -235,13 +266,31 @@ try {
 	} catch (Exception $e) {
 		echo '***ERROR*** ' . $e->getMessage();
 	}
+	foreach ($pendingFiles as $pending => $destination) {
+		if (is_file($pending) && !rename($pending, $destination)) {
+			throw new RuntimeException('Cannot restore ' . $destination);
+		}
+	}
 	echo "Restore duration : " . (strtotime('now') - $starttime) . "s\n";
 	echo "***************Jeedom Restore End***************\n";
 	echo "[END RESTORE SUCCESS]\n";
-} catch (Exception $e) {
-	echo 'Error during restore : ' . $e->getMessage();
-	echo 'Details : ' . print_r($e->getTrace(), true);
+} catch (Throwable $e) {
+	echo 'Error during restore : ' . $e->getMessage() . "\n";
+	if ($restart) {
+		try {
+			jeedom::start();
+		} catch (Throwable $restartError) {
+			echo 'Error restarting Jeedom: ' . $restartError->getMessage() . "\n";
+		}
+	}
 	echo "[END RESTORE ERROR]\n";
-	jeedom::start();
 	throw $e;
+} finally {
+	foreach ($pendingFiles as $pending => $destination) {
+		if (is_file($pending)) {
+			unlink($pending);
+		}
+	}
+	flock($backupLock, LOCK_UN);
+	fclose($backupLock);
 }

@@ -196,6 +196,32 @@ class system {
 		exec($cmd);
 	}
 
+	/**
+	 * Shared by backup and restore, before the database is available.
+	 * @return resource
+	 */
+	public static function lockBackup() {
+		$path = __DIR__ . '/../../log/.backup-operation.lock';
+		$lock = @fopen($path, 'ce') ?: @fopen($path, 're');
+		if (!$lock) {
+			throw new RuntimeException('Impossible d’ouvrir le verrou de sauvegarde.');
+		}
+		// A background script inherits the launcher's lock on stdin, also through sudo.
+		if (defined('STDIN') && is_resource(STDIN)) {
+			$input = fstat(STDIN);
+			$file = fstat($lock);
+			if ($input && $file && $input['dev'] === $file['dev'] && $input['ino'] === $file['ino']) {
+				fclose($lock);
+				$lock = STDIN;
+			}
+		}
+		if (!flock($lock, LOCK_EX | LOCK_NB)) {
+			fclose($lock);
+			throw new RuntimeException('Une sauvegarde ou une restauration est déjà en cours.', 409);
+		}
+		return $lock;
+	}
+
 	public static function php(string $arguments, bool $_sudo = false) {
 		if ($_sudo) {
 			return exec(self::getCmdSudo() . ' php ' . $arguments);
