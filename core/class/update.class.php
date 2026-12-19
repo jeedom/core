@@ -508,13 +508,12 @@ class update {
 		log::add(__CLASS__, 'alert', __("END UPDATE SUCCESS", __FILE__) . "\n");
 	}
 
-	private static function getCoreGithubData(string $_path): array {
+	private static function getGithubJson(string $_url): array {
 		try {
-			$request = new com_http(self::CORE_GITHUB_API . $_path);
+			$request = new com_http($_url);
 			$request->setUserAgent('jeedom');
 			$request->setNoSslCheck(false);
-			$request->setNoReportError(true);
-			$data = json_decode($request->exec(5, 1), true);
+			$data = is_json($request->exec(5, 1), array());
 			return array($request->getHttpCode(), $data);
 		} catch (\Throwable $e) {
 			return array(0, null);
@@ -531,7 +530,7 @@ class update {
 		foreach (array('branchs' => 'branches', 'tags' => 'tags') as $keyName => $path) {
 			$items = $cached[$keyName] ?? array();
 			if (!is_array($items) || !isset($items[0])) {
-				list($code, $items) = self::getCoreGithubData($path . '?per_page=100');
+				list($code, $items) = self::getGithubJson(self::CORE_GITHUB_API . $path . '?per_page=100');
 				if ($code !== 200 || !is_string($items[0]['name'] ?? null)) {
 					continue;
 				}
@@ -569,7 +568,7 @@ class update {
 				return array($version, true, $url);
 			}
 			if ($request_http->getHttpCode() === 404) {
-				list($code, $data) = self::getCoreGithubData('git/ref/' . $path);
+				list($code, $data) = self::getGithubJson(self::CORE_GITHUB_API . 'git/ref/' . $path);
 				if ($code === 200 && ($data['ref'] ?? null) === 'refs/' . $ref) {
 					return array(null, true, null);
 				}
@@ -584,18 +583,17 @@ class update {
 	}
 
 	/** A missing manifest is only valid for releases predating the check. */
-	public static function getCoreRequirementsError(string $_version, ?string $_manifest): ?string {
+	public static function getCoreRequirementsError(string $_version, ?array $_requirements): ?string {
 		if (!self::isValidVersion($_version)) {
 			return __('Version cible du Core invalide. Vérifiez la source de mise à jour.', __FILE__);
 		}
-		if ($_manifest === null) {
+		if ($_requirements === null) {
 			return version_compare($_version, '4.7', '<') ? null : __('Fichier requirements.json absent. Vérifiez la source de mise à jour du Core.', __FILE__);
 		}
-		$requirements = is_json($_manifest, array());
-		if (!is_string($requirements['distribution'] ?? null) || !preg_match('/^[a-z][a-z0-9._-]*$/D', $requirements['distribution'])
-			|| !is_int($requirements['minOsVersion'] ?? null) || $requirements['minOsVersion'] < 1
-			|| !self::isValidVersion($requirements['minPhpVersion'] ?? null)
-			|| (array_key_exists('minCoreVersion', $requirements) && !self::isValidVersion($requirements['minCoreVersion']))) {
+		if (!is_string($_requirements['distribution'] ?? null) || !preg_match('/^[a-z][a-z0-9._-]*$/D', $_requirements['distribution'])
+			|| !is_int($_requirements['minOsVersion'] ?? null) || $_requirements['minOsVersion'] < 1
+			|| !self::isValidVersion($_requirements['minPhpVersion'] ?? null)
+			|| (array_key_exists('minCoreVersion', $_requirements) && !self::isValidVersion($_requirements['minCoreVersion']))) {
 			return __('Fichier requirements.json invalide. Vérifiez la source de mise à jour du Core.', __FILE__);
 		}
 
@@ -604,37 +602,20 @@ class update {
 		$distribution = $os['ID'] ?? '';
 		$osVersion = $distribution === 'debian' ? system::getDebianMajorVersion() : (int) ($os['VERSION_ID'] ?? 0);
 		$missing = array();
-		if ($distribution !== $requirements['distribution'] || $osVersion < $requirements['minOsVersion']) {
-			$missing[] = ucfirst($requirements['distribution']) . ' ' . $requirements['minOsVersion'];
+		if ($distribution !== $_requirements['distribution'] || $osVersion < $_requirements['minOsVersion']) {
+			$missing[] = ucfirst($_requirements['distribution']) . ' ' . $_requirements['minOsVersion'];
 		}
-		if (version_compare(PHP_VERSION, $requirements['minPhpVersion'], '<')) {
-			$missing[] = 'PHP ' . $requirements['minPhpVersion'];
+		if (version_compare(PHP_VERSION, $_requirements['minPhpVersion'], '<')) {
+			$missing[] = 'PHP ' . $_requirements['minPhpVersion'];
 		}
-		if (isset($requirements['minCoreVersion']) && version_compare(jeedom::version(), $requirements['minCoreVersion'], '<')) {
-			$missing[] = 'Core ' . $requirements['minCoreVersion'];
+		if (isset($_requirements['minCoreVersion']) && version_compare(jeedom::version(), $_requirements['minCoreVersion'], '<')) {
+			$missing[] = 'Core ' . $_requirements['minCoreVersion'];
 		}
 		if (empty($missing)) {
 			return null;
 		}
 		return sprintf(__('Mise à jour vers le Core %s impossible. Environnement détecté : %s, PHP %s, Core %s. Versions minimales à installer avant de réessayer : %s.', __FILE__),
 			$_version, $distribution === '' ? __('système inconnu', __FILE__) : ucfirst($distribution) . ' ' . $osVersion, PHP_VERSION, jeedom::version(), implode(', ', $missing));
-	}
-
-	private static function checkRemoteCoreRequirements(string $_baseUrl, string $_version): ?string {
-		try {
-			$request = new com_http($_baseUrl . 'requirements.json');
-			$request->setNoSslCheck(false);
-			$manifest = $request->exec(5, 1);
-			if ($request->getHttpCode() === 200) {
-				return self::getCoreRequirementsError($_version, $manifest);
-			}
-			if ($request->getHttpCode() === 404) {
-				return self::getCoreRequirementsError($_version, null);
-			}
-		} catch (\Throwable $e) {
-			log::add(__CLASS__, 'error', log::exception($e));
-		}
-		return __('Impossible de télécharger requirements.json. Vérifiez la connexion et relancez la recherche des mises à jour.', __FILE__);
 	}
 
 	public static function getLastAvailableVersion() {
@@ -678,9 +659,8 @@ class update {
 			if (config::byKey('update::allowCore', 'core', 1) != 1) {
 				return;
 			}
-			$error = null;
-			$baseUrl = null;
 			$provider = config::byKey('core::repo::provider');
+			$error = null;
 			if ($provider === 'default') {
 				$branch = config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH);
 				list($version, $valid, $baseUrl) = self::fetchCoreVersion($branch);
@@ -690,8 +670,8 @@ class update {
 				}
 			} else {
 				self::updateCoreBranchStatus(null, null);
+				$version = $baseUrl = null;
 				$class = 'repo_' . $provider;
-				$version = null;
 				if (method_exists($class, 'versionCore') && config::byKey($provider . '::enable') == 1) {
 					$baseUrl = method_exists($class, 'getCoreBaseUrl') ? $class::getCoreBaseUrl() : null;
 					try {
@@ -701,10 +681,16 @@ class update {
 					}
 				}
 			}
-			if ($version === null && $error === null && ($provider === 'default' || $baseUrl !== null)) {
-				$error = __('Impossible de lire la version cible du Core. Vérifiez la source et relancez la recherche des mises à jour.', __FILE__);
+
+			if ($version === null && ($provider === 'default' || $baseUrl !== null)) {
+				$error = $error ?? __('Impossible de lire la version cible du Core. Vérifiez la source et relancez la recherche des mises à jour.', __FILE__);
 			} elseif ($baseUrl !== null) {
-				$error = self::checkRemoteCoreRequirements($baseUrl, $version);
+				list($code, $requirements) = self::getGithubJson($baseUrl . 'requirements.json');
+				if ($code === 200 || $code === 404) {
+					$error = self::getCoreRequirementsError($version, $code === 404 ? null : $requirements);
+				} else {
+					$error = __('Impossible de télécharger requirements.json. Vérifiez la connexion et relancez la recherche des mises à jour.', __FILE__);
+				}
 			}
 			$this->setRemoteVersion($version ?? $this->getLocalVersion());
 			$this->setConfiguration('requirementsError', $error);

@@ -48,21 +48,22 @@ try {
 
 	/*         * ************************MISE A JOUR********************************** */
 
-	$downloadCore = false;
-	if (init('core', 1) == 1) {
+	$updateCore = init('core', 1) == 1;
+	$cibDir = null;
+	if ($updateCore) {
 		if (init('mode') == 'force') {
 			echo "/!\ Force update /!\ \n";
 		}
 		echo "[PROGRESS][5]\n";
-		$downloadCore = init('update::reapply') == '' && config::byKey('update::allowCore', 'core', 1) != 0;
-		if ($downloadCore) {
+		if (init('update::reapply') == '' && config::byKey('update::allowCore', 'core', 1) != 0) {
 			$tmp_dir = jeedom::getTmpFolder('install');
 			$tmp = $tmp_dir . '/jeedom_update.zip';
 			if (file_exists($tmp) && !unlink($tmp)) {
 				throw new Exception('Can not remove previous archive : ' . $tmp);
 			}
 			try {
-				if (config::byKey('core::repo::provider') == 'default') {
+				$provider = config::byKey('core::repo::provider');
+				if ($provider == 'default') {
 					$branch = config::byKey('core::branch');
 					$ref = strpos($branch, 'tag::') === 0 ? 'tags/' . substr($branch, strlen('tag::')) : 'heads/' . $branch;
 					$url = 'https://github.com/jeedom/core/archive/refs/' . $ref . '.zip';
@@ -76,14 +77,14 @@ try {
 					}
 					exec('wget --progress=dot --dot=mega ' . escapeshellarg($url) . ' -O ' . escapeshellarg($tmp));
 				} else {
-					$class = 'repo_' . config::byKey('core::repo::provider');
+					$class = 'repo_' . $provider;
 					if (!class_exists($class)) {
 						throw new Exception('Unable to find repo class : ' . $class);
 					}
 					if (!method_exists($class, 'downloadCore')) {
 						throw new Exception('Unable to find method : ' . $class . '::downloadCore');
 					}
-					if (config::byKey(config::byKey('core::repo::provider') . '::enable') != 1) {
+					if (config::byKey($provider . '::enable') != 1) {
 						throw new Exception('Repo is disable : ' . $class);
 					}
 					$class::downloadCore($tmp);
@@ -129,28 +130,7 @@ try {
 					}
 				}
 
-				// Check the extracted target before any change to the installation, even in forced mode.
-				$versionFile = $cibDir . '/core/config/version';
-				$targetVersion = is_file($versionFile) ? trim(file_get_contents($versionFile)) : '';
-				$manifestFile = $cibDir . '/requirements.json';
-				$manifest = file_exists($manifestFile) ? file_get_contents($manifestFile) : null;
-				if (method_exists('update', 'getCoreRequirementsError')) {
-					$error = update::getCoreRequirementsError($targetVersion, $manifest);
-					if ($error !== null) {
-						throw new Exception($error);
-					}
-				} else {
-					// Pre-update only copies this script. An older Core can bootstrap the original 4.7 requirements only.
-					$requirements = is_json($manifest, array());
-					ksort($requirements);
-					$os = parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW);
-					if (!preg_match('/^4\.7\.\d+$/D', $targetVersion)
-						|| $requirements !== array('distribution' => 'debian', 'minOsVersion' => 11, 'minPhpVersion' => '7.4')
-						|| ($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $requirements['minOsVersion']
-						|| version_compare(PHP_VERSION, $requirements['minPhpVersion'], '<')) {
-						throw new Exception(__('Installez d’abord le Core 4.7 sur Debian 11 et PHP 7.4 minimum.', __FILE__));
-					}
-				}
+				checkCoreArchive($cibDir);
 			} catch (Exception $e) {
 				if (isset($cibDir)) {
 					rrmdir($cibDir);
@@ -175,18 +155,10 @@ try {
 		}
 	}
 
-	try {
-		if (init('plugins', 1) == 1 && init('force') != 1) {
-			echo "Check update...";
-			update::checkAllUpdate('', false);
-			echo "OK\n";
-		}
-	} catch (Exception $e) {
-		if (init('force') != 1) {
-			throw $e;
-		} else {
-			echo '***ERROR***' . $e->getMessage();
-		}
+	if (init('plugins', 1) == 1 && init('force') != 1) {
+		echo "Check update...";
+		update::checkAllUpdate('', false);
+		echo "OK\n";
 	}
 	echo "[PROGRESS][35]\n";
 	try {
@@ -199,23 +171,15 @@ try {
 		echo '***ERROR***' . $e->getMessage();
 	}
 	if (init('backup::before') == 1 && init('force') != 1) {
-		try {
-			global $NO_CLOUD_BACKUP;
-			$NO_CLOUD_BACKUP = true;
-			jeedom::backup();
-		} catch (Exception $e) {
-			if (init('force') != 1) {
-				throw $e;
-			} else {
-				echo '***ERROR***' . $e->getMessage();
-			}
-		}
+		global $NO_CLOUD_BACKUP;
+		$NO_CLOUD_BACKUP = true;
+		jeedom::backup();
 		$backup_ok = true;
 	}
 	echo "[PROGRESS][40]\n";
 
-	if (init('core', 1) == 1) {
-		if ($downloadCore) {
+	if ($updateCore) {
+		if (isset($cibDir, $tmp_dir)) {
 			try {
 				if (init('preUpdate') == 1) {
 					echo "Update updater...";
@@ -448,4 +412,29 @@ function incrementVersion($_version) {
 		}
 	}
 	return $version[0] . '.' . $version[1] . '.' . $version[2];
+}
+
+function checkCoreArchive(string $_dir): void {
+	$versionFile = $_dir . '/core/config/version';
+	$version = is_file($versionFile) ? trim(file_get_contents($versionFile)) : '';
+	$manifest = $_dir . '/requirements.json';
+	$requirements = file_exists($manifest) ? is_json(file_get_contents($manifest), array()) : null;
+	if (method_exists('update', 'getCoreRequirementsError')) {
+		$error = update::getCoreRequirementsError($version, $requirements);
+		if ($error !== null) {
+			throw new Exception($error);
+		}
+		return;
+	}
+
+	// Pre-update from 4.6 only copies this script. Only accept the original 4.7 requirements.
+	$os = parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW);
+	$requirements = $requirements ?? array();
+	ksort($requirements);
+	if (!preg_match('/^4\.7\.\d+$/D', $version)
+		|| $requirements !== array('distribution' => 'debian', 'minOsVersion' => 11, 'minPhpVersion' => '7.4')
+		|| ($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $requirements['minOsVersion']
+		|| version_compare(PHP_VERSION, $requirements['minPhpVersion'], '<')) {
+		throw new Exception(__('Installez d’abord le Core 4.7 sur Debian 11 et PHP 7.4 minimum.', __FILE__));
+	}
 }
