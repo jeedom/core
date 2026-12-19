@@ -481,7 +481,10 @@ paths:
         au repos et la transaction publique en cours pendant un changement.
         `unattended-upgrades` indique si les mises à jour de sécurité Debian
         sont activées (`enabled`), opérationnelles (`active`) et modifiables
-        (`editable`). `last_run` est la date de la dernière exécution réussie
+        (`editable`). `frequency` indique le rythme daily, weekly ou monthly.
+        `frequencyEditable` autorise son réglage. `lists_overdue`, `run_overdue`
+        et `reboot_required` signalent les alertes de l’hôte si disponibles.
+        `last_run` est la date de la dernière exécution réussie
         au format RFC 3339. `updated` est le nombre de paquets mis à jour lors
         de cette exécution, zéro compris. Les valeurs inconnues sont omises.
       parameters:
@@ -562,9 +565,9 @@ paths:
       description: |
         Réservé aux administrateurs. Le corps dépend de l’action.
         `hostname` accepte `hostname`. `time` accepte `timezone` et `servers`.
-        `unattended-upgrades` attend le booléen `enabled` et lance la tâche
-        `host-unattended-upgrades` pour activer ou désactiver les mises à jour
-        automatiques de sécurité Debian.
+        `unattended-upgrades` accepte soit le booléen `enabled`, soit la
+        fréquence `frequency` (daily, weekly ou monthly). La tâche
+        `host-unattended-upgrades` modifie uniquement le paramètre fourni.
         `network-internet-check` attend le booléen `enabled`. Sans sondes
         Internet, la 4G configurée prend le relais en l’absence de route
         Ethernet ou Wi-Fi client.
@@ -602,6 +605,7 @@ paths:
                 gateway: { type: string }
                 dns: { type: array, items: { type: string } }
                 enabled: { type: boolean }
+                frequency: { type: string, enum: [daily, weekly, monthly] }
                 action: { type: string, enum: [connect, disconnect, wifi-disable, hotspot, hotspot-stop] }
                 ssid: { type: string }
                 password: { type: string }

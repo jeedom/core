@@ -33,6 +33,52 @@ class jeehost {
 		}
 	}
 
+	/** Le calendrier et les seuils de retard restent sous la responsabilité de Jeehost. */
+	public static function checkUnattendedUpgrades(): void {
+		if (!self::isDetected()) {
+			return;
+		}
+		try {
+			$status = self::request('/host/unattended-upgrades', null, 8, 200);
+		} catch (Exception $e) {
+			// Les anciennes versions ne proposent pas cette route. Conserver les alertes sur erreur.
+			if ($e->getCode() !== 404) {
+				log::add('jeehost', 'warning', __('Impossible de vérifier les mises à jour automatiques de Jeehost.', __FILE__));
+			}
+			return;
+		}
+		self::syncUnattendedAlerts($status);
+	}
+
+	private static function syncUnattendedAlerts(array $status): void {
+		if (!is_bool($status['enabled'] ?? null)) {
+			return;
+		}
+		$enabled = $status['enabled'];
+		$alerts = [
+			'jeehostAptLists' => ['lists_overdue', __('Jeehost n’a pas pu actualiser les dépôts Debian dans le délai prévu.', __FILE__)],
+			'jeehostAptRun' => ['run_overdue', __('Les mises à jour automatiques de sécurité Debian sont en retard. Vérifiez la configuration de la machine dans Jeedom.', __FILE__)],
+			'jeehostAptInactive' => ['active', __('Les mises à jour automatiques de Debian sont activées mais la planification de Jeehost est inactive.', __FILE__)],
+			'jeehostReboot' => ['reboot_required', __('Jeehost signale qu’un redémarrage complet de la box est nécessaire pour appliquer les mises à jour.', __FILE__)],
+		];
+		foreach ($alerts as $id => [$field, $text]) {
+			// Un redémarrage peut aussi être demandé après une mise à jour manuelle.
+			if (!$enabled && $field !== 'reboot_required') {
+				$show = false;
+			} elseif (!is_bool($status[$field] ?? null)) {
+				continue;
+			} else {
+				$show = $field === 'active' ? !$status[$field] : $status[$field];
+			}
+			$exists = !empty(message::byPluginLogicalId('core', $id));
+			if ($show && !$exists) {
+				message::add('core', $text, '', $id, true, null, true, 'warning');
+			} elseif (!$show && $exists) {
+				message::removeAll('core', $id);
+			}
+		}
+	}
+
 	public static function getHardwareName(): string {
 		$hardware = config::byKey(self::HARDWARE_CONFIG, 'core', array());
 		if (is_string($hardware) && $hardware !== '') {

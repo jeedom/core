@@ -27,7 +27,7 @@ final class JeehostController
         'time' => ['/host/time', ['timezone', 'servers'], 'host-time-configure'],
         'time-setup' => ['/host/time/setup', [], 'host-time-setup'],
         'time-sync' => ['/host/time/sync', [], 'host-time-sync'],
-        'unattended-upgrades' => ['/host/unattended-upgrades', ['enabled'], 'host-unattended-upgrades'],
+        'unattended-upgrades' => ['/host/unattended-upgrades', ['enabled', 'frequency'], 'host-unattended-upgrades'],
         'network-apply' => ['/network/apply', ['interface', 'mode', 'address', 'mask', 'gateway', 'dns', 'action', 'ssid', 'password', 'security', 'reservations'], 'network-change'],
         'network-internet-check' => ['/network/internet-check', ['enabled'], 'network-internet-check'],
         'network-confirm' => ['/network/confirm', ['id'], null],
@@ -338,7 +338,13 @@ final class JeehostController
                 $path .= '?zones=1';
             }
         }
-        return self::respond($response, self::call($path, 200));
+        $data = self::call($path, 200);
+        if ($section === 'unattended-upgrades') {
+            // Expose the selector only when both sides support the write action.
+            $data->frequencyEditable = ($data->frequency_editable ?? false) === true;
+            unset($data->frequency_editable);
+        }
+        return self::respond($response, $data);
     }
 
     public function rebootSchedule(Request $request, Response $response): Response
@@ -365,8 +371,9 @@ final class JeehostController
         $action = $args['action'];
         [$path, $fields, $kind] = self::ACTIONS[$action] ?? throw new ApiError(404, 'jeehost_action_not_found', 'Action Jeehost inconnue.');
         $body = self::actionBody($request, $fields);
-        if ($action === 'unattended-upgrades' && !is_bool($body['enabled'] ?? null)) {
-            throw ApiError::field(422, 'validation_error', 'enabled', 'Indiquez un booléen pour activer ou désactiver les mises à jour automatiques.');
+        if ($action === 'unattended-upgrades' && (count($body) !== 1
+            || (!is_bool($body['enabled'] ?? null) && !in_array($body['frequency'] ?? null, ['daily', 'weekly', 'monthly'], true)))) {
+            throw new ApiError(422, 'validation_error', 'Indiquez uniquement enabled (booléen) ou frequency (daily, weekly ou monthly).');
         }
         if ($action === 'network-confirm') {
             // Apache supplies the local socket address. Host and forwarded headers are client input.

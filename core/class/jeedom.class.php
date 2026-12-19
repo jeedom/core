@@ -1455,6 +1455,11 @@ class jeedom {
 
 	public static function cronDaily() {
 		try {
+			jeehost::checkUnattendedUpgrades();
+		} catch (\Throwable $e) {
+			log::add('jeedom', 'error', log::exception($e));
+		}
+		try {
 			scenario::cleanTable();
 			scenario::consystencyCheck();
 			log::chunk();
