@@ -1811,19 +1811,7 @@ class marketClient {
 	}
 
 	private static function locked($operation, $name = 'session') {
-		$lock = fopen(jeedom::getTmpFolder('market') . '/' . $name . '.lock', 'c');
-		if ($lock === false) {
-			throw new Exception(__('Impossible de verrouiller la connexion Market.', __FILE__));
-		}
-		try {
-			if (!flock($lock, LOCK_EX)) {
-				throw new Exception(__('Impossible de verrouiller la connexion Market.', __FILE__));
-			}
-			return $operation();
-		} finally {
-			flock($lock, LOCK_UN);
-			fclose($lock);
-		}
+		return fileLock::with(jeedom::getTmpFolder('market') . '/' . $name . '.lock', $operation, LOCK_EX, __('Impossible de verrouiller la connexion Market.', __FILE__));
 	}
 
 	private static function baseUrl() {

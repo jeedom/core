@@ -382,14 +382,11 @@ class jeehost {
 		if (cache::byKey(self::HARDWARE_FAILURE_CACHE)->getValue(0) == 1) {
 			return $fallback;
 		}
-		$lock = self::openHardwareLock();
+		$lock = fileLock::tryAcquire(jeedom::getTmpFolder() . '/jeehost-hardware.lock', LOCK_EX | LOCK_NB);
 		if ($lock === false) {
 			return $fallback;
 		}
 		try {
-			if (!flock($lock, LOCK_EX | LOCK_NB)) {
-				return $fallback;
-			}
 			$hardware = config::byKey(self::HARDWARE_CONFIG, 'core', array(), true);
 			if (is_string($hardware) && $hardware !== '') {
 				return $hardware;
@@ -427,24 +424,16 @@ class jeehost {
 
 	public static function resetHardwareName(): void {
 		cache::delete(self::HARDWARE_FAILURE_CACHE);
-		$lock = self::openHardwareLock();
+		$lock = fileLock::tryAcquire(jeedom::getTmpFolder() . '/jeehost-hardware.lock');
 		if ($lock === false) {
 			config::remove(self::HARDWARE_CONFIG);
 			return;
 		}
 		try {
-			flock($lock, LOCK_EX);
 			config::remove(self::HARDWARE_CONFIG);
 		} finally {
 			fclose($lock);
 		}
-	}
-
-	private static function openHardwareLock() {
-		$path = jeedom::getTmpFolder() . '/jeehost-hardware.lock';
-		// Restore and consistency can create the lock as root before the web worker uses it.
-		$lock = @fopen($path, 'r');
-		return $lock !== false ? $lock : @fopen($path, 'c');
 	}
 
 	private static function normalizeHardware($host): ?string {

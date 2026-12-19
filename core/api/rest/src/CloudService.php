@@ -69,14 +69,8 @@ final class CloudService
         if (!self::acceptsUrl($url)) {
             throw new \InvalidArgumentException('Un nom de domaine externe en HTTPS est nécessaire.');
         }
-        $lock = fopen(\jeedom::getTmpFolder() . '/cloud-service.lock', 'c');
-        if ($lock === false) {
-            throw new \RuntimeException('Impossible de verrouiller la session Jeedom Cloud Service.');
-        }
+        $lock = \fileLock::acquire(\jeedom::getTmpFolder() . '/cloud-service.lock', LOCK_EX, 'Impossible de verrouiller la session Jeedom Cloud Service.');
         try {
-            if (!flock($lock, LOCK_EX)) {
-                throw new \RuntimeException('Impossible de verrouiller la session Jeedom Cloud Service.');
-            }
             $payload = ['service' => $service, 'url' => $url];
             $result = \repo_market::associateCloudService($payload);
             if (($result['state'] ?? '') === 'credentials_required') {

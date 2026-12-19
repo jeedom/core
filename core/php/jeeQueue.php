@@ -56,11 +56,11 @@ try {
     if ($queueId !== null) {
         // A grouped task can be launched both by a request and by the cron.
         // Keep the group locked until the worker exits, including queue removal.
-        $groupLock = fopen(jeedom::getTmpFolder('queue') . '/' . hash('sha256', $queueId) . '.lock', 'c');
+        $groupLock = fileLock::tryAcquire(jeedom::getTmpFolder('queue') . '/' . hash('sha256', $queueId) . '.lock', LOCK_EX | LOCK_NB, null, $blocked);
         if ($groupLock === false) {
-            throw new RuntimeException('Impossible de verrouiller la file ' . $queueId);
-        }
-        if (!flock($groupLock, LOCK_EX | LOCK_NB)) {
+            if (!$blocked) {
+                throw new RuntimeException('Impossible de verrouiller la file ' . $queueId);
+            }
             die();
         }
         $queue = queue::byId($queue->getId());

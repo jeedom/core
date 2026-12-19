@@ -1,6 +1,7 @@
 <?php
 // CLI regression suite: real Market client, inert storage/HTTP boundaries.
 $root = dirname(__DIR__);
+require_once $root . '/core/class/fileLock.class.php';
 $directory = getenv('JEEDOM_CLOUD_TEST_DIRECTORY') ?: sys_get_temp_dir() . '/jeedom-cloud-' . bin2hex(random_bytes(8));
 if (!is_dir($directory)) mkdir($directory, 0700, true);
 $child = ($argv[1] ?? '') === 'worker';

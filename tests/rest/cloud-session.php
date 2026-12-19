@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 require dirname(__DIR__, 2) . '/core/class/session.class.php';
-require dirname(__DIR__, 2) . '/core/class/supportAccess.class.php';
+require_once dirname(__DIR__, 2) . '/core/class/fileLock.class.php';
+require_once dirname(__DIR__, 2) . '/core/class/supportAccess.class.php';
 
 use Jeedom\Api\Rest\ApiError;
 use Jeedom\Api\Rest\Auth;

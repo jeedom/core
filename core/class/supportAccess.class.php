@@ -109,18 +109,6 @@ final class supportAccess {
 	}
 
 	private static function locked(callable $operation): mixed {
-		$lock = fopen(jeedom::getTmpFolder('market') . '/support-access.lock', 'c');
-		if ($lock === false) {
-			throw new RuntimeException('Impossible de verrouiller l’accès support.');
-		}
-		try {
-			if (!flock($lock, LOCK_EX)) {
-				throw new RuntimeException('Impossible de verrouiller l’accès support.');
-			}
-			return $operation();
-		} finally {
-			flock($lock, LOCK_UN);
-			fclose($lock);
-		}
+		return fileLock::with(jeedom::getTmpFolder('market') . '/support-access.lock', $operation, LOCK_EX, 'Impossible de verrouiller l’accès support.');
 	}
 }

@@ -949,36 +949,29 @@ class jeedom {
 
 	public static function backup(bool $_background = false) {
 		if ($_background) {
-			self::runBackupInBackground('backup');
+			self::runInBackground('backup');
 		} else {
 			require_once __DIR__ . '/../../install/backup.php';
 		}
 	}
 
-	private static function runBackupInBackground(string $_action, string $_backup = ''): ?array {
-		$lockPath = self::getTmpFolder() . '/backup-operation.lock';
-		$lock = @fopen($lockPath, 'c') ?: @fopen($lockPath, 'r');
-		if ($lock === false) {
-			throw new RuntimeException('Impossible d’ouvrir le verrou de sauvegarde.');
-		}
+	private static function runInBackground(string $_action, array $_options = []): ?array {
+		$lock = maintenanceLock::reserve();
 		$tracking = null;
 		try {
-			if (!flock($lock, LOCK_EX | LOCK_NB)) {
-				throw new RuntimeException('Une sauvegarde ou une restauration est déjà en cours.', 409);
-			}
 			$logPath = log::getPathToLog($_action);
-			$command = system::getCmdSudo() . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
-			if ($_backup !== '') {
-				$command .= ' ' . escapeshellarg('backup=' . $_backup);
+			$command = ($_action === 'update' ? '' : system::getCmdSudo()) . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
+			foreach ($_options as $key => $value) {
+				$command .= ' ' . escapeshellarg($key . '=' . $value);
 			}
-			// Le sous-shell conserve les verrous. La commande privilégiée ne reçoit aucun descripteur de suivi.
+			// Le script reprend la réservation sur stdin, y compris derrière sudo.
 			$descriptors = [
 				0 => ['file', '/dev/null', 'r'],
 				1 => ['file', $logPath, 'a'],
 				2 => ['redirect', 1],
 				3 => $lock,
 			];
-			$background = $command . ' 3>&-; exit $?';
+			$background = 'exec ' . $command . ' <&3 3<&-';
 			if ($_action === 'restore') {
 				try {
 					$tracking = restoreTracking::start();
@@ -994,13 +987,13 @@ class jeedom {
 				// Un arrêt prématuré peut donner un code 0 sans avoir terminé la restauration.
 				$journal = escapeshellarg($logPath);
 				$background = 'printf "%s\n" ' . escapeshellarg('[RESTORE ' . $tracking['id'] . ']')
-					. '; if ! ' . $command . ' 3>&- 4>&-; then printf failed >&4; '
+					. '; if ! ' . $command . ' <&3 3<&- 4>&-; then printf failed >&4; '
 					. 'elif [ "$(tail -n 1 -- ' . $journal . ')" = "[END RESTORE SUCCESS]" ]; then printf success >&4; fi';
 			}
 			log::clear($_action);
 			$process = proc_open(['/bin/sh', '-c', '(' . $background . ') &'], $descriptors, $pipes);
 			if (!is_resource($process) || proc_close($process) !== 0) {
-				throw new RuntimeException('Impossible de lancer l’opération de sauvegarde.');
+				throw new RuntimeException('Impossible de lancer l’opération de maintenance.');
 			}
 			if ($tracking !== null) {
 				return ['id' => $tracking['id'], 'token' => $tracking['token'], 'expires' => $tracking['expires']];
@@ -1141,7 +1134,7 @@ class jeedom {
 			throw new Exception(__('Impossible de trouver le fichier :', __FILE__) . ' ' . basename($_backup));
 		}
 		if ($_background) {
-			return self::runBackupInBackground('restore', $_backup);
+			return self::runInBackground('restore', $_backup === '' ? [] : ['backup' => $_backup]);
 		} else {
 			global $BACKUP_FILE;
 			$BACKUP_FILE = $_backup;
@@ -1152,14 +1145,7 @@ class jeedom {
 	/****************************UPDATE*****************************************************************/
 
 	public static function update(array $_options = []) {
-		log::clear('update');
-		$params = '';
-		foreach ($_options as $key => $value) {
-			$params .= '"' . $key . '"="' . $value . '" ';
-		}
-		$cmd = __DIR__ . '/../../install/update.php ' . $params;
-		$cmd .= ' >> ' . log::getPathToLog('update') . ' 2>&1 &';
-		system::php($cmd);
+		self::runInBackground('update', $_options);
 	}
 
 	/****************************CONFIGURATION MANAGEMENT*****************************************************************/
@@ -2083,14 +2069,7 @@ class jeedom {
 	/*     * ******************Benchmark*************************** */
 
 	public static function benchmark() {
-		$lock = @fopen(self::getTmpFolder() . '/health-benchmark.lock', 'c');
-		if ($lock === false) {
-			throw new RuntimeException('Verrou du benchmark indisponible.', 503);
-		}
-		try {
-			if (!flock($lock, LOCK_EX | LOCK_NB)) {
-				throw new RuntimeException('Un benchmark est déjà en cours.', 409);
-			}
+		return fileLock::with(self::getTmpFolder() . '/health-benchmark.lock', static function () {
 			try {
 				return self::runBenchmark();
 			} finally {
@@ -2100,9 +2079,7 @@ class jeedom {
 					cache::delete('jeedom_benchmark');
 				}
 			}
-		} finally {
-			fclose($lock);
-		}
+		}, LOCK_EX | LOCK_NB, 'Verrou du benchmark indisponible.', 'Un benchmark est déjà en cours.');
 	}
 
 	private static function runBenchmark(): array {

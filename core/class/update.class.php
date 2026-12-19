@@ -387,6 +387,8 @@ class update {
 				return self::latestOperation();
 			}
 			self::assertOperationIdle();
+			// Refuser dès la requête. Le worker reprendra la réservation avant toute écriture du journal.
+			fclose(maintenanceLock::reserve());
 			self::assertNoInstallations();
 			if (isset($options['target']['pluginId'])) {
 				self::checkablePlugin($options['target']['pluginId']);
@@ -423,17 +425,18 @@ class update {
 		$operation = self::readOperation();
 		if ($operation === null) return null;
 		if (in_array($operation['state'], array('queued', 'running'), true)) {
-			$lock = fopen(jeedom::getTmpFolder('rest-updates') . '/runner.lock', 'c');
+			$lock = fileLock::tryAcquire(jeedom::getTmpFolder('rest-updates') . '/runner.lock', LOCK_EX | LOCK_NB);
 			if ($lock !== false) {
-				if (flock($lock, LOCK_EX | LOCK_NB)) {
+				try {
 					// Re-read under the worker lock: completion may have happened just now.
 					$operation = self::readOperation();
-					if ($operation !== null && ($operation['state'] === 'running' || ($operation['state'] === 'queued' && time() - strtotime($operation['createdAt']) > 120))) {
+					if ($operation === null) return null;
+					if ($operation['state'] === 'running' || ($operation['state'] === 'queued' && time() - strtotime($operation['createdAt']) > 120)) {
 						self::failOperation($operation, 'La tâche de mise à jour a été interrompue.');
 					}
-					flock($lock, LOCK_UN);
+				} finally {
+					fclose($lock);
 				}
-				fclose($lock);
 			}
 		}
 		return self::publicOperation($operation);
@@ -452,6 +455,7 @@ class update {
 				try {
 					$actor = user::byId($operation['userId']);
 					if (!is_object($actor) || !$actor->isValidAndEnabled() || $actor->getProfils() !== 'admin') throw new RuntimeException('Administrateur désactivé ou droits retirés.');
+					$gate = maintenanceLock::reserve();
 					log::clear('update');
 					$options = $operation['options'] ?? [];
 					if ($operation['kind'] === 'check') {
@@ -463,7 +467,7 @@ class update {
 							'preUpdate' => ['backup::before=1', 'preUpdate=1'],
 							'reapply' => ['backup::before=1', 'update::reapply=' . $options['version']],
 						};
-						self::runCoreInstaller($params);
+						self::runCoreInstaller($params, $gate);
 					}
 					foreach ($operation['items'] as $index => $item) {
 						$operation['items'][$index]['state'] = 'running';
@@ -472,7 +476,7 @@ class update {
 						if (!is_object($update) || $update->getType() !== $item['type'] || $update->getLogicalId() !== $item['logicalId']) throw new RuntimeException('Le composant sélectionné a changé.');
 						self::validateUpdate($update, $operation['force'] ?? false);
 						if ($item['type'] === 'core') {
-							self::runCoreInstaller(['backup::before=' . (int) ($options['backupBefore'] ?? true)]);
+							self::runCoreInstaller(['backup::before=' . (int) ($options['backupBefore'] ?? true)], $gate);
 						} else {
 							plugin::withInstallationLock($item['logicalId'], static function () use ($update, $item) {
 								plugin::assertInstallationIdle($item['logicalId']);
@@ -489,9 +493,14 @@ class update {
 					self::storeOperation($operation);
 				} catch (Throwable $e) {
 					$message = self::operationErrorMessage($e);
-					log::add('update', 'error', $message);
+					if (isset($gate)) {
+						log::add('update', 'error', $message);
+					}
 					self::failOperation($operation, $message);
-				} finally { self::$_executingOperation = false; }
+				} finally {
+					if (isset($gate) && is_resource($gate)) fclose($gate);
+					self::$_executingOperation = false;
+				}
 			}, LOCK_EX);
 		});
 	}
@@ -536,12 +545,12 @@ class update {
 		}
 	}
 
-	private static function runCoreInstaller(array $params): void {
-		// A waiting shell would also match the native installer's process guard.
-		$arguments = implode(' ', array_map('escapeshellarg', $params));
-		system::php(escapeshellarg(__DIR__ . '/../../install/update.php') . ' core=1 plugins=0 ' . $arguments
-			. ' >> ' . escapeshellarg(log::getPathToLog('update')) . ' 2>&1 &');
-		self::waitForCore();
+	/** @param resource $gate */
+	private static function runCoreInstaller(array $params, $gate): void {
+		$status = maintenanceLock::runUpdate(array_merge(['core=1', 'plugins=0'], $params), $gate, log::getPathToLog('update'));
+		if ($status !== 0 || !str_contains(self::operationLogTail(), '[END UPDATE SUCCESS]')) {
+			throw new RuntimeException('Échec ou interruption de la mise à jour du Core. Consultez les logs.');
+		}
 		clearstatcache();
 		jeedom::version(true);
 	}
@@ -594,28 +603,9 @@ class update {
 		}
 	}
 
-	/** The native installer may relaunch itself after updating its own script. */
-	private static function waitForCore(): void {
-		$deadline = time() + 3600;
-		$idleSince = null;
-		while (time() < $deadline) {
-			$tail = self::operationLogTail();
-			if (str_contains($tail, '[END UPDATE ERROR]')) break;
-			if (str_contains($tail, '[END UPDATE SUCCESS]')) return;
-			if (count(system::ps('install/update.php', 'sudo')) === 0) {
-				$idleSince = $idleSince ?? time();
-				if (time() - $idleSince >= 5) break;
-			} else {
-				$idleSince = null;
-			}
-			usleep(500000);
-		}
-		throw new RuntimeException('Échec ou interruption de la mise à jour du Core. Consultez les logs.');
-	}
-
 	private static function assertOperationIdle(): void {
 		$last = self::latestOperation();
-		if (($last !== null && in_array($last['state'], array('queued', 'running'), true)) || count(system::ps('install/update.php', 'sudo')) > 0) throw new RuntimeException('Une mise à jour est déjà en cours.', 409);
+		if (($last !== null && in_array($last['state'], array('queued', 'running'), true)) || maintenanceLock::running('update')) throw new RuntimeException('Une mise à jour est déjà en cours.', 409);
 	}
 
 	private static function readOperation(): ?array {
@@ -653,12 +643,7 @@ class update {
 	}
 
 	private static function withOperationLock(string $name, callable $action, int $mode = LOCK_EX | LOCK_NB) {
-		$lock = fopen(jeedom::getTmpFolder('rest-updates') . '/' . $name . '.lock', 'c');
-		if ($lock === false) throw new RuntimeException('Verrou de mise à jour indisponible.', 503);
-		try {
-			if (!flock($lock, $mode)) throw new RuntimeException('Une opération est déjà en cours.', 409);
-			return $action();
-		} finally { flock($lock, LOCK_UN); fclose($lock); }
+		return fileLock::with(jeedom::getTmpFolder('rest-updates') . '/' . $name . '.lock', $action, $mode, 'Verrou de mise à jour indisponible.');
 	}
 
 	/*     * *********************Méthodes d'instance************************* */

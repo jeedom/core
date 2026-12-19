@@ -46,12 +46,12 @@ final class StreamSlots
     private static function withLock(string $key, callable $action): mixed
     {
         $file = \jeedom::getTmpFolder('rest-events') . '/' . hash('sha256', $key) . '.lock';
-        $lock = @fopen($file, 'c');
+        $lock = \fileLock::tryAcquire($file);
         if ($lock === false) {
             return null;
         }
         try {
-            return flock($lock, LOCK_EX) ? $action() : null;
+            return $action();
         } finally {
             fclose($lock);
         }

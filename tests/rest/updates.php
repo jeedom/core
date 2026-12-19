@@ -9,6 +9,26 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 
 $root = sys_get_temp_dir() . '/jeedom-rest-updates-' . bin2hex(random_bytes(8));
 mkdir($root);
+loadMaintenanceLocks($root);
+file_put_contents($root . '/install/update.php', <<<'PHP'
+<?php
+require dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
+$lock = maintenanceLock::start('update');
+echo implode(' ', $argv) . "\n";
+if (in_array('hold', $argv, true)) {
+    fflush(STDOUT);
+    sleep(15);
+    exit(1);
+}
+if (in_array('preUpdate=1', $argv, true)) {
+    exit(maintenanceLock::restartUpdate(['preUpdate' => 0]));
+}
+if (file_exists(__DIR__ . '/fail')) {
+    echo "[END UPDATE ERROR]\n";
+    exit(1);
+}
+echo "[PROGRESS][100]\n[END UPDATE SUCCESS]\n";
+PHP);
 register_shutdown_function(static function () use ($root) {
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
     foreach ($files as $file) $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
@@ -33,32 +53,16 @@ class user {
 }
 class jeedom {
     public static function apiModeResult(string $mode): bool { return $mode === 'enable'; }
-    public static function version() { return '5.0.0'; }
+    public static function version($refresh = false) {
+        if ($refresh) update::$executed[] = 'core';
+        return '5.0.0';
+    }
     public static function getTmpFolder($name) { global $root; $path = $root . '/' . $name; if (!is_dir($path)) mkdir($path); return $path; }
     public static function getDocUrl(...$args) { return 'https://doc.jeedom.com/changelog'; }
 }
 class system {
-    public static bool $nativeBusy = false;
-    public static bool $coreFails = false;
-    public static bool $relaunch = false;
-    public static bool $pendingRelaunch = false;
     public static array $commands = [];
-    public static function ps(...$args) {
-        if (self::$pendingRelaunch) {
-            self::$pendingRelaunch = false;
-            file_put_contents(log::getPathToLog('update'), "[END UPDATE SUCCESS]\n", FILE_APPEND);
-            return [['pid' => 2]];
-        }
-        return self::$nativeBusy ? [['pid' => 1]] : [];
-    }
-    public static function php($arguments) {
-        self::$commands[] = $arguments;
-        if (str_contains($arguments, 'install/update.php')) { update::$executed[] = 'core'; }
-        if (str_contains($arguments, 'install/update.php')) {
-            self::$pendingRelaunch = self::$relaunch;
-            file_put_contents(log::getPathToLog('update'), self::$coreFails ? "[END UPDATE ERROR]\n" : (self::$relaunch ? "[PROGRESS][100]\n" : "[PROGRESS][100]\n[END UPDATE SUCCESS]\n"), FILE_APPEND);
-        }
-    }
+    public static function php($arguments) { self::$commands[] = $arguments; }
 }
 class log {
     public static function getPathToLog($name) { return jeedom::getTmpFolder('logs') . '/' . $name; }
@@ -158,7 +162,25 @@ resetOperation(); system::$commands = [];
 foreach ([[], ['ids' => []], ['ids' => [1, 1]], ['ids' => ['1']], ['ids' => [true]], ['ids' => [[1]]], ['ids' => [0]], ['ids' => [2], 'os' => true]] as $body) call('POST', '/updates/operations', 422, $body);
 call('POST', '/updates/operations', 422, ['ids' => [2]], key: null);
 foreach ([4, 5, 6, 999] as $id) call('POST', '/updates/operations', 409, ['ids' => [$id]]);
-system::$nativeBusy = true; call('POST', '/updates/operations', 409, ['ids' => [2]]); system::$nativeBusy = false;
+// L'arrêt brutal ne passe ni par un finally ni par une fonction de fin de script.
+$process = proc_open([PHP_BINARY, $root . '/install/update.php', 'hold'], [1 => ['pipe', 'w']], $pipes);
+check(fgets($pipes[1]) !== false && maintenanceLock::running('update'), 'Native worker did not acquire the update lock');
+proc_terminate($process, 9);
+fclose($pipes[1]);
+proc_close($process);
+check(!maintenanceLock::running('update'), 'Killed worker kept the update locked');
+foreach (['backup', 'restore', 'update', 'install'] as $action) {
+    $nativeLock = maintenanceLock::start($action);
+    call('POST', '/updates/operations', 409, ['ids' => [2]]);
+    fclose($nativeLock);
+}
+$job = call('POST', '/updates/operations', 202, ['ids' => [1]]);
+$nativeLock = maintenanceLock::start('update');
+file_put_contents(log::getPathToLog('update'), 'native update');
+update::executeOperation($job['id']);
+check(update::latestOperation()['state'] === 'failed' && file_get_contents(log::getPathToLog('update')) === 'native update', 'Worker overwrote a concurrent native update');
+fclose($nativeLock);
+resetOperation(); system::$commands = [];
 $job = call('POST', '/updates/operations', 202, ['ids' => [1, 2, 3]]);
 check(array_column($job['items'], 'id') === [1, 2, 3], 'Core must run before plugins');
 check(!isset($job['userId'], $job['requestKey']), 'Private job metadata exposed');
@@ -172,9 +194,9 @@ update::executeOperation($job['id']);
 $finished = call('GET', '/updates/operations/latest')['operation'];
 check($finished['state'] === 'succeeded' && count(array_filter($finished['items'], fn ($item) => $item['state'] === 'succeeded')) === 3, 'Batch did not finish');
 check(update::$executed === ['core', 2, 3], 'Core did not execute before the selected plugins');
-$command = end(system::$commands);
+$command = file_get_contents(log::getPathToLog('update'));
 check(str_contains($command, 'core=1 plugins=0') && str_contains($command, 'backup::before=1'), 'Unsafe Core installer options');
-check(str_ends_with($command, ' 2>&1 &'), 'Core installer must run without a waiting shell');
+check(!maintenanceLock::running('update'), 'Core installer still holds the lock');
 call('POST', '/updates/operations', 200, ['ids' => [1, 2, 3]]);
 resetOperation(); update::$failure = 2;
 $job = call('POST', '/updates/operations', 202, ['ids' => [2, 3]]);
@@ -182,14 +204,11 @@ update::executeOperation($job['id']);
 $failed = call('GET', '/updates/operations/latest')['operation'];
 check($failed['state'] === 'failed' && array_column($failed['items'], 'state') === ['failed', 'skipped'], 'Failure did not stop remaining updates');
 check(!str_contains($failed['error'], 'secret'), 'Error exposed credentials');
-resetOperation(); update::$failure = null; system::$coreFails = true;
+resetOperation(); update::$failure = null; touch($root . '/install/fail');
 $job = call('POST', '/updates/operations', 202, ['ids' => [1, 2]]); update::executeOperation($job['id']);
 $failedCore = call('GET', '/updates/operations/latest')['operation'];
 check($failedCore['state'] === 'failed' && array_column($failedCore['items'], 'state') === ['failed', 'skipped'], 'Plugins must not start after Core failure');
-resetOperation(); system::$coreFails = false; system::$relaunch = true;
-$job = call('POST', '/updates/operations', 202, ['ids' => [1, 2]]); update::executeOperation($job['id']);
-check(call('GET', '/updates/operations/latest')['operation']['state'] === 'succeeded' && !system::$pendingRelaunch, 'Native Core relaunch was not followed to completion');
-system::$relaunch = false;
+unlink($root . '/install/fail');
 resetOperation();
 $job = call('POST', '/updates/operations', 202, ['ids' => [2]]);
 user::$enabled = false;
@@ -245,8 +264,9 @@ call('POST', '/updates/operations', 422, ['ids' => [2], 'force' => true, 'backup
 $job = call('POST', '/updates/operations', 202, ['ids' => [1], 'force' => true, 'backupBefore' => false]);
 call('POST', '/updates/operations', 409, ['ids' => [1], 'force' => true, 'backupBefore' => true]);
 update::executeOperation($job['id']);
-check(str_contains(end(system::$commands), 'backup::before=0'), 'Core update ignored the backup choice');
-check(!str_contains(end(system::$commands), 'force=1'), 'Reinstall used the native forced mode');
+$command = file_get_contents(log::getPathToLog('update'));
+check(str_contains($command, 'backup::before=0'), 'Core update ignored the backup choice');
+check(!str_contains($command, 'force=1'), 'Reinstall used the native forced mode');
 
 resetOperation();
 $maintenancePath = '/updates/core/maintenance';
@@ -257,24 +277,22 @@ $job = call('POST', $maintenancePath, 202, ['action' => 'reapply', 'version' => 
 check($job['kind'] === 'maintenance' && !isset($job['options']), 'Invalid public maintenance operation');
 call('POST', $maintenancePath, 409, ['action' => 'force']);
 update::executeOperation($job['id']);
-$command = end(system::$commands);
+$command = file_get_contents(log::getPathToLog('update'));
 check(str_contains($command, 'update::reapply=4.6.3') && str_contains($command, 'backup::before=1'), 'Migration did not use the native Core path with backup');
 
 resetOperation();
 $job = call('POST', $maintenancePath, 202, ['action' => 'force']);
 update::executeOperation($job['id']);
-$command = end(system::$commands);
+$command = file_get_contents(log::getPathToLog('update'));
 check(str_contains($command, 'force=1') && str_contains($command, 'backup::before=0'), 'Forced Core maintenance used the wrong native flags');
 check(call('GET', '/updates/operations/latest')['operation']['state'] === 'succeeded', 'Forced Core maintenance did not finish');
 
 resetOperation();
-system::$relaunch = true;
 call('POST', $maintenancePath, 422, ['action' => 'preUpdate', 'version' => '4.6.3']);
 $job = call('POST', $maintenancePath, 202, ['action' => 'preUpdate']);
 update::executeOperation($job['id']);
-$command = end(system::$commands);
+$command = file_get_contents(log::getPathToLog('update'));
 check(str_contains($command, 'preUpdate=1') && str_contains($command, 'backup::before=1'), 'Updater renewal did not pass the expected native flags');
-check(call('GET', '/updates/operations/latest')['operation']['state'] === 'succeeded' && !system::$pendingRelaunch,
+check(call('GET', '/updates/operations/latest')['operation']['state'] === 'succeeded' && str_contains($command, 'preUpdate=0'),
     'Updater renewal did not wait for the relaunched installer');
-system::$relaunch = false;
 echo "OK $checks REST update checks on PHP " . PHP_VERSION . "\n";

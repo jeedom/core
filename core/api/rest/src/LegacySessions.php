@@ -65,14 +65,11 @@ final class LegacySessions
             if (($target !== null && $id !== $target) || is_link($path) || !is_file($path)) {
                 continue;
             }
-            $handle = @fopen($path, $target === null ? 'rb' : 'r+b');
+            $handle = \fileLock::tryAcquire($path, $target === null ? LOCK_SH : LOCK_EX, $target === null ? 'rb' : 'r+b');
             if ($handle === false) {
                 continue;
             }
             try {
-                if (!flock($handle, $target === null ? LOCK_SH : LOCK_EX)) {
-                    continue;
-                }
                 clearstatcache(true, $path);
                 $entry = @lstat($path);
                 $stat = fstat($handle);

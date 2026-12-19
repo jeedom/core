@@ -20,6 +20,9 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
+require_once dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
+
+$restoreLock = maintenanceLock::start('restore');
 
 echo "[START RESTORE]\n";
 consoleProgress(__FILE__, 1);
@@ -268,4 +271,6 @@ try {
 		}
 	}
 	throw $e;
+} finally {
+	fclose($restoreLock);
 }

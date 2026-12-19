@@ -20,6 +20,9 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
+require_once dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
+
+$installLock = maintenanceLock::start('install');
 
 set_time_limit(1800);
 echo "[START INSTALL]\n";
@@ -31,12 +34,6 @@ try {
 	require_once __DIR__ . '/../core/config/common.config.php';
 	require_once __DIR__ . '/../core/class/DB.class.php';
 	require_once __DIR__ . '/../core/class/system.class.php';
-	if (count(system::ps('install/install.php', 'sudo')) > 1) {
-		echo "An update/installation is already in progress. You must wait for it to finish before restarting another one.\n";
-		print_r(system::ps('install/install.php', 'sudo'));
-		echo "[END INSTALL]\n";
-		die();
-	}
 	echo "****Install jeedom at (" . date('Y-m-d H:i:s') . ")****\n";
 	/*         * ***************************INSTALLATION************************** */
 	if (version_compare(PHP_VERSION, '7.4', '<')) {
@@ -76,3 +73,4 @@ try {
 
 echo "Install duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END INSTALL SUCCESS]\n";
+fclose($installLock);

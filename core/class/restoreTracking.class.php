@@ -17,9 +17,10 @@
 */
 
 require_once __DIR__ . '/progressLog.class.php';
+require_once __DIR__ . '/fileLock.class.php';
 
 /**
- * Suivi d'une restauration lancée par jeedom::runBackupInBackground, indépendant de la base
+ * Suivi d'une restauration lancée par jeedom::runInBackground, indépendant de la base
  * et des sessions : un fichier par opération (en-tête avec l'empreinte du jeton et
  * l'expiration, puis le résultat écrit par le lanceur, qui garde le verrou jusqu'à la fin).
  *
@@ -37,6 +38,8 @@ final class restoreTracking {
 		'core/api/rest/src/ApiError.php',
 		'core/class/restoreTracking.class.php',
 		'core/class/progressLog.class.php',
+		'core/class/fileLock.class.php',
+		'core/class/maintenanceLock.class.php',
 	);
 	private const LIFETIME = 86400;
 
@@ -49,11 +52,11 @@ final class restoreTracking {
 		$expires = time() + self::LIFETIME;
 		$header = json_encode(['hash' => hash('sha256', $token), 'expires' => $expires], JSON_THROW_ON_ERROR) . "\n";
 		$path = $directory . '/' . $id;
-		$result = @fopen($path, 'x+');
+		$result = @fopen($path, 'x+e');
 		if ($result === false) {
 			throw new RuntimeException('Impossible de créer le suivi de restauration.');
 		}
-		if (!flock($result, LOCK_EX | LOCK_NB) || @fwrite($result, $header) !== strlen($header) || !@fflush($result)) {
+		if (!fileLock::lock($result, LOCK_EX | LOCK_NB) || @fwrite($result, $header) !== strlen($header) || !@fflush($result)) {
 			fclose($result);
 			@unlink($path);
 			throw new RuntimeException('Impossible d’enregistrer le suivi de restauration.');
@@ -82,7 +85,7 @@ final class restoreTracking {
 		if ($directory === null) {
 			return null;
 		}
-		$result = @fopen($directory . '/' . $id, 'r');
+		$result = @fopen($directory . '/' . $id, 're');
 		if ($result === false) {
 			return null;
 		}
@@ -94,7 +97,7 @@ final class restoreTracking {
 				|| !hash_equals($metadata['hash'], hash('sha256', $token))) {
 				return null;
 			}
-			if (!flock($result, LOCK_SH | LOCK_NB)) {
+			if (!fileLock::lock($result, LOCK_SH | LOCK_NB)) {
 				return ['state' => 'running', 'progress' => self::progress($id)];
 			}
 			return ['state' => match (fread($result, 8)) {

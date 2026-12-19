@@ -166,14 +166,11 @@ final class McpController
     {
         $key = 'api::mcp::rate::' . $sessionId;
         $file = \jeedom::getTmpFolder('rest-mcp') . '/' . substr(hash('sha256', $sessionId), 0, 2) . '.lock';
-        $lock = @fopen($file, 'c');
+        $lock = \fileLock::tryAcquire($file);
         if ($lock === false) {
             throw new ApiError(503, 'mcp_unavailable', 'Limiteur MCP indisponible.');
         }
         try {
-            if (!flock($lock, LOCK_EX)) {
-                throw new ApiError(503, 'mcp_unavailable', 'Limiteur MCP indisponible.');
-            }
             $now = microtime(true);
             $calls = array_values(array_filter((array) \cache::byKey($key)->getValue([]), static fn ($time) => $time > $now - 60));
             if (count($calls) >= self::CALLS_PER_MINUTE) {

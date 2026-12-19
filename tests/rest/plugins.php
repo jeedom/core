@@ -9,6 +9,7 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 
 $testRoot = sys_get_temp_dir() . '/jeedom-plugin-rest-' . bin2hex(random_bytes(8));
 mkdir($testRoot);
+loadMaintenanceLocks($testRoot);
 register_shutdown_function(static function () use ($testRoot): void {
     $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($testRoot, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
     foreach ($iterator as $file) $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
@@ -56,8 +57,6 @@ class jeedom {
     public static function getTmpFolder($name) { global $testRoot; $path = $testRoot . '/' . $name; if (!is_dir($path)) mkdir($path); return $path; }
 }
 class system {
-    public static array $ps = [];
-    public static function ps(...$args) { return self::$ps; }
     public static function getOsVersion() { return '13'; }
     public static function getDistrib() { return 'debian'; }
 }
@@ -628,7 +627,9 @@ update::$fail = true; runJob($op); update::$fail = false;
 check(call('GET', '/plugins/installations/' . $op['id'] . '/status')['state'] === 'failed' && update::byTypeAndLogicalId('plugin', 'directplugin')->getConfiguration('version') === 'main' && config::byKey('active', 'directplugin') === 1, 'Failed direct installation lost previous settings');
 // Une mise à jour démarrée entre la planification et le worker fait échouer l’installation avec la vraie cause.
 $op = call('POST', '/plugins/installations/repository', 202, $direct, headers: ['Idempotency-Key' => 'direct-request-key-0005']);
-system::$ps = ['install/update.php']; runJob($op); system::$ps = [];
+$nativeLock = maintenanceLock::start('update');
+runJob($op);
+fclose($nativeLock);
 $blocked = call('GET', '/plugins/installations/' . $op['id'] . '/status');
 check($blocked['state'] === 'failed' && $blocked['error']['code'] === 'installation_failed' && $blocked['error']['message'] === 'Une mise à jour est déjà en cours.'
     && !isset(plugin::latestInstallation('directplugin')['parameters']), 'An installation refused by an update must fail with its real cause');
