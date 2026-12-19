@@ -190,3 +190,7 @@
 | 2026-06-26 16:47:36 | Remove V4-stable-update workflow | [#3397](https://github.com/jeedom/core/pull/3397) |
 | 2026-06-23 14:25:02 | chore: merge back release to develop | [#3386](https://github.com/jeedom/core/pull/3386) |
 
+## Uncategorized
+| Merge date | Title | PR |
+| --- | --- | --- |
+| 2026-12-18 14:04:09 | chore(deps): bump actions/checkout from 4 to 7 | [#3784](https://github.com/jeedom/core/pull/3784) |
