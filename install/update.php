@@ -356,13 +356,13 @@ try {
 		update::checkAllUpdate();
 		update::refreshUpdateMessage();
 		echo "OK\n";
-	} catch (Exception $ex) {
+	} catch (Throwable $ex) {
 		echo "***ERROR*** " . $ex->getMessage() . "\n";
 	}
 	echo "[PROGRESS][95]\n";
 	try {
 		jeedom::start();
-	} catch (Exception $ex) {
+	} catch (Throwable $ex) {
 		echo "***ERROR*** " . $ex->getMessage() . "\n";
 	}
 	config::save('version', jeedom::version());

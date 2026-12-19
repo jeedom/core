@@ -3,6 +3,12 @@
 installVer='24' 	#NodeJS major version to be installed
 minVer='24'	      #min NodeJS major version to be accepted
 
+aptHelper="$(dirname "${BASH_SOURCE[0]}")/apt_wait.sh"
+# Lors d'une installation autonome, partager le même délai entre tous les appels APT.
+if [[ -z ${JEEDOM_APT_BUDGET:-} && -f $aptHelper && -d /var/lib/apt ]]; then
+  exec /bin/bash "$aptHelper" run "${BASH_SOURCE[0]}" "$@"
+fi
+
 # vérifier si toujours nécessaire, cette source traine encore sur certaines smart et si une source est invalide -> nodejs ne s'installera pas
 if ls /etc/apt/sources.list.d/deb-multimedia.list* &>/dev/null; then
   echo "Vérification si la source deb-multimedia existe (bug lors du apt-get update si c'est le cas)"
@@ -41,9 +47,31 @@ Pin: origin deb.nodesource.com
 Pin-Priority: 600
 EOL
 
+# Restaurer la configuration APT même si l'attente du verrou expire.
+cleanupNodeApt() {
+  [[ -f /etc/apt/preferences.d/nodesource ]] && sudo rm -f /etc/apt/preferences.d/nodesource &>/dev/null || true
+  if [ -f /etc/apt/sources.list.d/deb-multimedia.list.disabled ]; then
+    echo "Réactivation de la source deb-multimedia qu'on avait désactivé !"
+    sudo mv /etc/apt/sources.list.d/deb-multimedia.list.disabled /etc/apt/sources.list.d/deb-multimedia.list &>/dev/null
+  fi
+}
+trap cleanupNodeApt EXIT
+
+nodeAptGet() {
+  # Anciennes installations où seul install_nodejs.sh a été téléchargé.
+  if [[ ! -f $aptHelper ]]; then
+    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=0 "$@"
+    return
+  fi
+  sudo DEBIAN_FRONTEND=noninteractive /bin/bash "$aptHelper" "${JEEDOM_APT_BUDGET:-}" "$@"
+  if [[ $? -eq 75 ]]; then
+    exit 75
+  fi
+}
+
 # Mise à jour APT et installation des packages nécessaires
-sudo apt-get update
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y lsb-release build-essential apt-utils git
+nodeAptGet update
+nodeAptGet install -y lsb-release build-essential apt-utils git
 
 # Vérification du système
 arch=`arch`;
@@ -131,8 +159,8 @@ else
     npmPrefix="/usr"
   fi
 
-  sudo DEBIAN_FRONTEND=noninteractive apt-get -y --purge autoremove npm &>/dev/null
-  sudo DEBIAN_FRONTEND=noninteractive apt-get -y --purge autoremove nodejs &>/dev/null
+  nodeAptGet -y --purge autoremove npm &>/dev/null
+  nodeAptGet -y --purge autoremove nodejs &>/dev/null
 
   if [[ $arch == "armv6l" ]]
   then
@@ -157,8 +185,8 @@ else
     curl --user-agent Jeedom -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg
     [[ -f /etc/apt/sources.list.d/nodesource.list ]] && sudo rm /etc/apt/sources.list.d/nodesource.list || true
     echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
-    sudo apt-get update
-    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
+    nodeAptGet update
+    nodeAptGet install -y nodejs
   fi
 
   npm config set prefix ${npmPrefix} &>/dev/null
@@ -169,8 +197,8 @@ else
 
   new=`nodejs -v`;
   echo -n "[Check Version NodeJS après install : ${new} : "
-  testVerAfter=$(php -r "echo version_compare('${new}','v${minVer}','>=');")
-  if [[ $testVerAfter != "1" ]]
+  testVer=$(php -r "echo version_compare('${new}','v${minVer}','>=');")
+  if [[ $testVer != "1" ]]
   then
     echo "[  KO  ] -> relancez les dépendances"
   else
@@ -181,7 +209,7 @@ fi
 type npm &>/dev/null
 if [ $? -ne 0 ]; then
   # Installation de npm car non présent (par sécu)
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y npm
+  nodeAptGet install -y npm
   sudo npm install -g npm
 fi
 
@@ -239,15 +267,6 @@ else
 fi
 fi
 
-# on nettoie la priorité nodesource
-[[ -f /etc/apt/preferences.d/nodesource ]] && sudo rm -f /etc/apt/preferences.d/nodesource &>/dev/null || true
-
-# on remet deb-multimedia si on l'a désactivé avant
-if [ -f /etc/apt/sources.list.d/deb-multimedia.list.disabled ]; then
-  echo "Réactivation de la source deb-multimedia qu'on avait désactivé !"
-  sudo mv /etc/apt/sources.list.d/deb-multimedia.list.disabled /etc/apt/sources.list.d/deb-multimedia.list &>/dev/null
-fi
-
 # on remet le repo.jeedom si on l'a désactivé avant + refresh de la clé
 # if [ "$toReAddRepo" -ne "0" ]; then
 #   echo "Réactivation de la source repo.jeedom.com qu'on avait désactivé !"
@@ -257,4 +276,7 @@ fi
 # fi
 
 echo "Clean npm cache"
-sudo npm cache clean --force
+sudo npm cache clean --force || exit 1
+
+# Report a failed installation after cleaning up the APT configuration.
+[[ "$testVer" == "1" ]]

@@ -22,6 +22,11 @@ require_once __DIR__ . '/../../core/php/core.inc.php';
 class update {
 	/*     * *************************Attributs****************************** */
 
+	public const DEFAULT_CORE_BRANCH = 'master';
+	private const CORE_GITHUB_API = 'https://api.github.com/repos/jeedom/core/';
+	private const CORE_BRANCH_STATUS = 'core::branch::default::status';
+	private const CORE_BRANCH_MESSAGE = 'core::branch::invalid';
+
 	private $id;
 	private $type = 'plugin';
 	private $logicalId;
@@ -303,10 +308,8 @@ class update {
 		}
 		$branches = [];
 		for ($page = 1; ; $page++) {
-			$request = new com_http('https://api.github.com/repos/jeedom/core/branches?per_page=100&page=' . $page);
-			$request->setNoSslCheck(false)->setCURLOPT([CURLOPT_FAILONERROR => true]);
-			$items = json_decode($request->exec(10, 1), true, 512, JSON_THROW_ON_ERROR);
-			if (!is_array($items) || !array_is_list($items)) {
+			[$code, $items] = self::getCoreGithubData('branches?per_page=100&page=' . $page);
+			if ($code !== 200 || !is_array($items) || !array_is_list($items)) {
 				throw new RuntimeException('Liste des branches GitHub invalide.');
 			}
 			foreach ($items as $item) {
@@ -319,7 +322,7 @@ class update {
 				break;
 			}
 		}
-		$branches = array_unique([...$branches, 'master']);
+		$branches = array_unique([...$branches, self::DEFAULT_CORE_BRANCH]);
 		sort($branches, SORT_NATURAL | SORT_FLAG_CASE);
 		cache::set($key, ['branches' => $branches], 86400);
 		return $branches;
@@ -344,8 +347,8 @@ class update {
 	 * Référence Git du Core officiel (core::branch, « tag::x » pour une étiquette).
 	 * install/update.php en garde une copie : le pre-update peut l'exécuter avec les classes du Core précédent.
 	 */
-	public static function officialCoreRef(): string {
-		$branch = (string) config::byKey('core::branch', 'core', 'master');
+	public static function officialCoreRef(?string $branch = null): string {
+		$branch ??= (string) config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH);
 		$isTag = strpos($branch, 'tag::') === 0;
 		$name = $isTag ? substr($branch, 5) : $branch;
 		return ($isTag ? 'refs/tags/' : 'refs/heads/') . self::encodeGitRef($name);
@@ -879,16 +882,81 @@ class update {
 		log::add(__CLASS__, 'alert', __("END UPDATE SUCCESS", __FILE__) . "\n");
 	}
 
-	public static function getLastAvailableVersion() {
+	private static function getCoreGithubData(string $_path): array {
 		try {
-			$url = 'https://raw.githubusercontent.com/jeedom/core/' . self::officialCoreRef() . '/core/config/version';
+			$request = new com_http(self::CORE_GITHUB_API . $_path);
+			$request->setUserAgent('jeedom');
+			$request->setNoSslCheck(false);
+			$request->setNoReportError(true);
+			$data = json_decode($request->exec(10, 1), true);
+			return array($request->getHttpCode(), $data);
+		} catch (\Throwable $e) {
+			return array(0, null);
+		}
+	}
+
+	/**
+	 * Return the remote version and whether the exact ref exists (null if unknown).
+	 * Only a missing version file requires a second request to the GitHub API.
+	 */
+	private static function fetchCoreVersion(string $_branch): array {
+		$ref = self::officialCoreRef($_branch);
+		if (preg_match('~/(?:\.{0,2})(?:/|$)~', $ref)) {
+			return array(null, null);
+		}
+		$url = 'https://raw.githubusercontent.com/jeedom/core/' . $ref . '/core/config/version';
+		try {
 			$request_http = new com_http($url);
-			$request_http->setNoSslCheck(false)->setCURLOPT([CURLOPT_FAILONERROR => true]);
-			return trim($request_http->exec(30));
+			$request_http->setNoSslCheck(false);
+			$version = trim($request_http->exec(30));
+			if ($request_http->getHttpCode() === 200 && preg_match('/^\d+\.\d+[\w.+-]*$/D', $version)) {
+				return array($version, true);
+			}
+			if ($request_http->getHttpCode() === 404) {
+				list($code, $data) = self::getCoreGithubData('git/ref/' . substr($ref, strlen('refs/')));
+				if ($code === 200 && ($data['ref'] ?? null) === rawurldecode($ref)) {
+					return array(null, true);
+				}
+				if ($code === 404 && in_array($data['message'] ?? null, array('Not Found', 'Reference does not exist'), true)) {
+					return array(null, false);
+				}
+			}
 		} catch (\Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la récuperation de la derniere version de Jeedom, url :', __FILE__) . ' ' . $url . ' => ' . log::exception($e));
 		}
-		return null;
+		return array(null, null);
+	}
+
+	public static function getLastAvailableVersion() {
+		return self::fetchCoreVersion(config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH))[0];
+	}
+
+	/** Read the last confirmed result without making a network request on the health page. */
+	public static function isCoreBranchValid(string $_branch): ?bool {
+		$status = cache::byKey(self::CORE_BRANCH_STATUS)->getValue(array());
+		return ($status['branch'] ?? null) === $_branch ? $status['valid'] : null;
+	}
+
+	public static function getCoreBranchInvalidMessage(): string {
+		return __("La branche ou le tag du core est introuvable. Choisissez une version valide dans Réglages → Système → Configuration → Mises à jour/Market.", __FILE__);
+	}
+
+	private static function updateCoreBranchStatus(?string $_branch, ?bool $_valid): void {
+		if ($_valid !== null) {
+			cache::set(self::CORE_BRANCH_STATUS, array('branch' => $_branch, 'valid' => $_valid), 2 * 86400);
+		} else {
+			$previous = cache::byKey(self::CORE_BRANCH_STATUS)->getValue(array());
+			if ($_branch !== null && ($previous['branch'] ?? $_branch) === $_branch) {
+				return;
+			}
+			cache::delete(self::CORE_BRANCH_STATUS);
+		}
+		$hasMessage = !empty(message::byPluginLogicalId('core', self::CORE_BRANCH_MESSAGE));
+		if ($_valid === false && !$hasMessage) {
+			message::add('core', self::getCoreBranchInvalidMessage(), '', self::CORE_BRANCH_MESSAGE);
+		} elseif ($_valid !== false && $hasMessage) {
+			message::removeAll('core', self::CORE_BRANCH_MESSAGE);
+		}
 	}
 
 	public function checkUpdate() {
@@ -900,9 +968,16 @@ class update {
 			if (config::byKey('update::allowCore', 'core', 1) != 1) {
 				return;
 			}
-			if (config::byKey('core::repo::provider') == 'default') {
-				$this->setRemoteVersion(self::getLastAvailableVersion());
+			if (config::byKey('core::repo::provider') === 'default') {
+				$branch = config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH);
+				list($version, $valid) = self::fetchCoreVersion($branch);
+				self::updateCoreBranchStatus($branch, $valid);
+				if ($valid === null) {
+					return;
+				}
+				$this->setRemoteVersion($version ?? $this->getLocalVersion());
 			} else {
+				self::updateCoreBranchStatus(null, null);
 				$class = self::repositoryClass(config::byKey('core::repo::provider'), 'versionCore');
 				if ($class === null) {
 					$version = $this->getLocalVersion();

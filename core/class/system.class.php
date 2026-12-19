@@ -20,6 +20,8 @@
 
 class system {
 
+	private const APT_HELPER = __DIR__ . '/../../resources/apt_wait.sh';
+
 	private static $_hasExec = array();
 	private static $_os_version = null;
 	private static $_installPackage = array();
@@ -29,7 +31,7 @@ class system {
 		'sles' => array('cmd_check' => ' rpm -qa | grep ', 'cmd_install' => ' zypper in --non-interactive ', 'www-uid' => 'wwwrun', 'www-gid' => 'www', 'type' => 'zypper'),
 		'redhat' => array('cmd_check' => ' rpm -qa | grep ', 'cmd_install' => ' yum install ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'yum'),
 		'fedora' => array('cmd_check' => ' rpm -qa | grep ', 'cmd_install' => ' dnf install ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'dnf'),
-		'debian' => array('cmd_check' => ' dpkg --get-selections | grep -v deinstall | grep ', 'cmd_install' => ' apt-get install -y ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'apt'),
+		'debian' => array('cmd_check' => ' dpkg --get-selections | grep -v deinstall | grep ', 'cmd_install' => ' apt-get -o DPkg::Lock::Timeout=600 install -y ', 'www-uid' => 'www-data', 'www-gid' => 'www-data', 'type' => 'apt'),
 	);
 
 	/*     * ***********************Methode static*************************** */
@@ -433,7 +435,7 @@ class system {
 			if ($type == 'post-install' || $type == 'pre-install') {
 				continue;
 			}
-			$installPackage = self::getInstallPackage($type, $_plugin);
+			$installPackage = null;
 
 			foreach ($_packages[$type] as $package => $info) {
 				$found = 0;
@@ -519,6 +521,9 @@ class system {
 					);
 					continue;
 				}
+				if ($installPackage === null) {
+					$installPackage = self::getInstallPackage($type, $_plugin);
+				}
 				$alternative_found = '';
 				if (isset($installPackage[mb_strtolower($package)])) {
 					$found = 1;
@@ -563,183 +568,111 @@ class system {
 		if (!$_fix) {
 			return $return;
 		}
-		$count = 0;
+		$toInstall = array_filter($return, static function ($info) use ($_force) {
+			// Le statut 3 indique un paquet incompatible avec la distribution.
+			return $_force || $info['status'] == 0 || ($info['reinstall'] && $info['status'] != 3);
+		});
+		$before = $_packages['pre-install']['script'] ?? '';
+		$after = $_packages['post-install']['script'] ?? '';
+		$endPlugin = $_plugin != '' ? 'php ' . __DIR__ . '/../php/jeecli.php plugin dependancy_end ' . escapeshellarg($_plugin) : '';
 
-		$logName = $_plugin != '' ? $_plugin : 'packages';
-		$debug = class_exists('log') && log::getLogLevel($logName) <= 100;
-
-		$cmd = $debug ? "set -x\n" : '';
-		$cmd .= "echo '*******************Begin of package installation******************'\n";
-		$progress_file_arg = escapeshellarg(self::packageInstallProgressFile($_plugin));
-		$cmd .= 'trap ' . escapeshellarg('rm -f -- ' . $progress_file_arg) . " EXIT\n";
-		$cmd .= "touch $progress_file_arg\n";
-		$count++;
-		$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-		if ($_foreground) {
-			if (self::checkInstallationLog($_plugin) != '') {
-				echo shell_exec(self::checkInstallationLog($_plugin) . ' 2>&1');
+		// Éviter la prise du verrou APT lors d'un simple contrôle de cohérence.
+		if (empty($toInstall) && empty($before) && empty($after)) {
+			if ($_foreground && $endPlugin != '') {
+				echo shell_exec($endPlugin . ' 2>&1');
 			}
-		} else {
-			$cmd .= self::checkInstallationLog($_plugin);
-			$count++;
-			$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-		}
-		if (isset($_packages['pre-install'])) {
-			if (isset($_packages['pre-install']['script'])) {
-				$scriptPath = escapeshellarg(__DIR__ . '/../../' . $_packages['pre-install']['script']);
-				if ($_foreground) {
-					echo shell_exec('sudo chmod +x ' . $scriptPath . ' 2>&1');
-					echo shell_exec('sudo ' . $scriptPath . ' 2>&1');
-				} else {
-					$cmd .= "sudo chmod +x " . $scriptPath . "\n";
-					$cmd .= "sudo " . $scriptPath . "\n";
-					$count++;
-					$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-				}
-			}
-		}
-		$has_something_todo = false;
-		$first_type = [];
-		foreach ($return as $package => $info) {
-			if ((($info['status'] != 0 && !$info['reinstall']) || $info['status'] == 3) && !$_force) {
-				continue;
-			}
-			$has_something_todo = true;
-			if (!isset($first_type[$info['type']])) {
-				$first_type[$info['type']] = false;
-				switch ($info['type']) {
-					case 'apt':
-						if ($_foreground) {
-							echo shell_exec(self::getCmdSudo() . " killall apt apt-get unattended-upgr 2>&1");
-							echo shell_exec(self::getCmdSudo() . " rm /var/lib/apt/lists/lock 2>&1");
-							echo shell_exec(self::getCmdSudo() . " rm /var/cache/apt/archives/lock 2>&1");
-							echo shell_exec(self::getCmdSudo() . " rm /var/lib/dpkg/lock* 2>&1");
-							echo shell_exec(self::getCmdSudo() . " sudo dpkg --configure -a --force-confdef 2>&1");
-							echo shell_exec(self::getCmdSudo() . " apt-get update 2>&1");
-						} else {
-							$cmd .= self::getCmdSudo() . " killall apt apt-get unattended-upgr\n";
-							$cmd .= self::getCmdSudo() . " rm /var/lib/apt/lists/lock\n";
-							$cmd .= self::getCmdSudo() . " rm /var/cache/apt/archives/lock\n";
-							$cmd .= self::getCmdSudo() . " rm /var/lib/dpkg/lock*\n";
-							$cmd .= self::getCmdSudo() . " sudo dpkg --configure -a --force-confdef\n";
-							$cmd .= self::getCmdSudo() . " apt-get update\n";
-							$count++;
-							$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-						}
-						break;
-					case 'pip3':
-						if (version_compare(self::getOsVersion(), '12', '<')) {
-							$cmd_cleaning_pip =  'RESULTTODELETE=$(find /usr/local/lib/python*/dist-packages/ -mindepth 1 -maxdepth 1 -type d -exec du -ks {} + | awk \'$1 <= 4\' | cut -f 2-);';
-							$cmd_cleaning_pip .= 'RESULTTODELETE2=$(echo "$RESULTTODELETE" | sed \'s, ,\\ ,g\'); echo "$RESULTTODELETE2" | xargs rm -rf';
-							if ($_foreground) {
-								echo shell_exec($cmd_cleaning_pip . " 2>&1");
-								echo shell_exec(self::getCmdSudo() . " pip3 cache purge 2>&1");
-								echo shell_exec(self::getCmdSudo() . " pip3 install --upgrade pip 2>&1");
-							} else {
-								$cmd .= $cmd_cleaning_pip . "\n";
-								$count++;
-								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-								$cmd .= self::getCmdSudo() . " pip3 cache purge\n";
-								$count++;
-								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-								$cmd .= self::getCmdSudo() . " pip3 install --upgrade pip\n";
-								$count++;
-								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-							}
-						} else {
-							if ($_foreground) {
-								echo shell_exec(self::getCmdSudo() . ' apt-get update;' . self::getCmdSudo() . ' apt-get install -y python3 python3-pip python3-dev python3-venv');
-								echo shell_exec(self::getCmdSudo() . ' python3 -m venv --upgrade-deps ' . escapeshellarg(self::getPython3VenvDir($_plugin)));
-								echo shell_exec(self::getCmdSudo() . self::getCmdPython3($_plugin) . ' -m pip install --upgrade pip wheel');
-							} else {
-								$cmd .= self::getCmdSudo() . " apt-get update;\n" . self::getCmdSudo() . " apt-get install -y python3 python3-pip python3-dev python3-venv\n";
-								$count++;
-								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-								$cmd .= self::getCmdSudo() . 'python3 -m venv --upgrade-deps ' . escapeshellarg(self::getPython3VenvDir($_plugin)) . "\n";
-								$count++;
-								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-								$cmd .= self::getCmdSudo() . self::getCmdPython3($_plugin) . " -m pip install --upgrade pip wheel\n";
-								$count++;
-								$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-							}
-						}
-						break;
-					case 'npm':
-						if ($_foreground) {
-							echo shell_exec(self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_nodejs.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_nodejs.sh');
-						} else {
-							$cmd .= self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_nodejs.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_nodejs.sh' . "\n";
-							$count++;
-							$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-						}
-					case 'yarn':
-						if ($_foreground) {
-							echo shell_exec(self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_nodejs.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_nodejs.sh');
-						} else {
-							$cmd .= self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_nodejs.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_nodejs.sh' . "\n";
-							$count++;
-							$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-						}
-					case 'composer':
-						if ($_foreground) {
-							echo shell_exec(self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_composer.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_composer.sh');
-						} else {
-							$cmd .= self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_composer.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_composer.sh' . "\n";
-							$count++;
-							$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-						}
-				}
-			}
-			if ($_foreground) {
-				echo shell_exec(self::installPackage($info['type'], $info['name'], $info['needVersion'], $_plugin) . ' 2>&1');
-			} else {
-				$cmd .= self::installPackage($info['type'], $info['name'], $info['needVersion'], $_plugin) . "\n";
-				$count++;
-				$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-			}
-		}
-		if (isset($_packages['post-install'])) {
-			if (isset($_packages['post-install']['restart_apache']) && $_packages['post-install']['restart_apache'] && $has_something_todo) {
-				if ($_foreground) {
-					echo shell_exec('sudo systemctl restart apache2 2>&1');
-				} else {
-					$cmd .= "sudo systemctl restart apache2\n";
-					$count++;
-					$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-				}
-			}
-			if (isset($_packages['post-install']['script'])) {
-				$has_something_todo = true;
-				$scriptPath = escapeshellarg(__DIR__ . '/../../' . $_packages['post-install']['script']);
-				if ($_foreground) {
-					echo shell_exec('sudo chmod +x ' . $scriptPath . ' 2>&1');
-					echo shell_exec('sudo ' . $scriptPath . ' 2>&1');
-				} else {
-					$cmd .= "sudo chmod +x " . $scriptPath . "\n";
-					$cmd .= "sudo " . $scriptPath . "\n";
-					$count++;
-					$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-				}
-			}
-		}
-		if ($_plugin != '') {
-			if ($_foreground) {
-				echo shell_exec('php ' . __DIR__ . '/../php/jeecli.php plugin dependancy_end ' . escapeshellarg($_plugin) . ' 2>&1');
-			} else {
-				$cmd .= 'php ' . __DIR__ . '/../php/jeecli.php plugin dependancy_end ' . escapeshellarg($_plugin) . "\n";
-				$count++;
-				$cmd .= 'echo ' . $count . ' > ' . $progress_file_arg . "\n";
-			}
-		}
-		if ($_foreground || !$has_something_todo) {
 			return;
 		}
-		$cmd .= "echo '*******************End of package installation******************'\n";
-		if (file_exists('/tmp/jeedom_fix_package')) {
-			shell_exec(system::getCmdSudo() . ' rm /tmp/jeedom_fix_package');
+
+		$steps = [self::checkInstallationLog($_plugin)];
+		if (!empty($before)) {
+			$steps[] = self::packageHook($before);
 		}
-		file_put_contents('/tmp/jeedom_fix_package', $cmd);
-		self::launchScriptPackage($_plugin, $_force);
+		$prepared = [];
+		foreach ($toInstall as $info) {
+			$type = $info['type'];
+			if (!isset($prepared[$type])) {
+				$steps = array_merge($steps, self::packageSetupSteps($type, $_plugin));
+				$prepared[$type] = true;
+			}
+			$steps[] = self::installPackage($type, $info['name'], $info['needVersion'], $_plugin);
+		}
+		if (!empty($_packages['post-install']['restart_apache']) && !empty($toInstall)) {
+			$steps[] = 'sudo systemctl restart apache2';
+		}
+		if (!empty($after)) {
+			$steps[] = self::packageHook($after);
+		}
+		if ($endPlugin != '') {
+			$steps[] = $endPlugin;
+		}
+
+		$script = self::buildPackageScript($steps, $_plugin, $_foreground);
+		self::launchScriptPackage($_plugin, $_force, $script, $_foreground);
+	}
+
+	private static function packageHook(string $_path): string {
+		$script = escapeshellarg(__DIR__ . '/../../' . $_path);
+		// sudo filtre les variables d'environnement, transmettre explicitement le compteur.
+		return "sudo chmod +x $script\n" . 'sudo env JEEDOM_APT_BUDGET="${JEEDOM_APT_BUDGET:-}" ' . $script;
+	}
+
+	private static function packageSetupSteps(string $_type, string $_plugin): array {
+		switch ($_type) {
+			case 'apt':
+				return [self::getCmdAptWait('configure') . "\n" . self::getCmdAptWait('update')];
+			case 'pip3':
+				return self::pythonSetupSteps($_plugin);
+			case 'npm':
+			case 'yarn':
+			case 'composer':
+				$sudo = self::getCmdSudo();
+				$script = escapeshellarg(__DIR__ . '/../../resources/install_composer.sh');
+				$composer = $sudo . 'chmod +x ' . $script . '; ' . $sudo . $script;
+				return $_type == 'composer' ? [$composer] : [self::getCmdAptWait('node'), $composer];
+			default:
+				return [];
+		}
+	}
+
+	private static function pythonSetupSteps(string $_plugin): array {
+		$sudo = self::getCmdSudo();
+		if (version_compare(self::getOsVersion(), '12', '<')) {
+			$cleanup = 'RESULTTODELETE=$(find /usr/local/lib/python*/dist-packages/ -mindepth 1 -maxdepth 1 -type d -exec du -ks {} + | awk \'$1 <= 4\' | cut -f 2-);';
+			$cleanup .= 'RESULTTODELETE2=$(echo "$RESULTTODELETE" | sed \'s, ,\\ ,g\'); echo "$RESULTTODELETE2" | xargs rm -rf';
+			return [$cleanup, $sudo . 'pip3 cache purge', $sudo . 'pip3 install --upgrade pip'];
+		}
+		$packages = ['-y', 'python3', 'python3-pip', 'python3-dev', 'python3-venv'];
+		return [
+			self::getCmdAptWait('update') . "\n" . self::getCmdAptWait('install', $packages),
+			$sudo . 'python3 -m venv --upgrade-deps ' . escapeshellarg(self::getPython3VenvDir($_plugin)),
+			$sudo . self::getCmdPython3($_plugin) . ' -m pip install --upgrade pip wheel',
+		];
+	}
+
+	private static function buildPackageScript(array $_steps, string $_plugin, bool $_foreground): string {
+		if ($_foreground) {
+			return implode("\n", $_steps) . "\n";
+		}
+		$logName = $_plugin != '' ? $_plugin : 'packages';
+		$debug = class_exists('log') && log::getLogLevel($logName) <= 100;
+		$script = $debug ? "set -x\n" : '';
+		$progress = escapeshellarg(self::packageInstallProgressFile($_plugin));
+		array_unshift($_steps, "echo '*******************Begin of package installation******************'");
+		foreach ($_steps as $index => $step) {
+			$script .= $step . "\n";
+			$script .= 'echo ' . ($index + 1) . ' > ' . $progress . "\n";
+		}
+		return $script . "echo '*******************End of package installation******************'\n";
+	}
+
+	public static function getCmdAptWait(string $_action, array $_args = []): string {
+		$command = self::getCmdSudo() . '/bin/bash ' . escapeshellarg(self::APT_HELPER) . ' "${JEEDOM_APT_BUDGET:-}" ' . escapeshellarg($_action);
+		foreach ($_args as $arg) {
+			$command .= ' ' . escapeshellarg($arg);
+		}
+		// L'expiration du délai doit arrêter tout le script, y compris les étapes de fin.
+		return $command . ' 2>&1; if [ "$?" -eq 75 ]; then exit 75; fi';
 	}
 
 	public static function packageInstallProgressFile(string $_plugin = ''): string {
@@ -755,7 +688,7 @@ class system {
 		}
 		$now = time();
 		if (($modified <= $now && $modified > $now - max(1, $_maxMinutes) * 60)
-			|| self::ps('/bin/bash[[:space:]]\+/tmp/jeedom_fix_package\([[:space:]]\|$\)')
+			|| self::ps('/bin/bash[[:space:]]\+/tmp/jeedom_fix_package\(_[[:alnum:]]\+\)\?\([[:space:]]\|$\)')
 			|| self::ps('dpkg ') || self::ps('apt-get ')) {
 			return true;
 		}
@@ -768,50 +701,153 @@ class system {
 		return is_file($progressFile);
 	}
 
-	public static function installPackageInProgress(string $_plugin = ''): bool {
-		if (self::ps('dpkg ') || self::ps('apt-get ') || self::hasPackageInstallProgress($_plugin)) {
+	public static function installPackageInProgress(string $_plugin = '', bool $_waitForApt = false): bool {
+		// Le lanceur attend les verrous APT à l'exécution. Toujours vérifier les tâches Jeedom.
+		if (!$_waitForApt && (count(self::ps('dpkg ')) > 0 || count(self::ps('apt-get ')) > 0)) {
 			return true;
 		}
-		if (shell_exec('ls /tmp/jeedom_install_in_progress* | wc -l 2> /dev/null') > 0) {
+		if (self::hasPackageInstallProgress($_plugin)) {
 			return true;
 		}
-		return false;
+		return !empty(glob('/tmp/jeedom_install_in_progress*'));
 	}
 
-	public static function launchScriptPackage(string $_plugin = '', bool $_force = false) {
-		if (!$_force && self::installPackageInProgress($_plugin)) {
+	public static function launchScriptPackage(string $_plugin = '', bool $_force = false, string $_script = '', bool $_foreground = false) {
+		if (!$_foreground && !$_force && self::installPackageInProgress($_plugin, true)) {
 			throw new \Exception(__('Installation de package impossible car il y a déjà une installation en cours', __FILE__));
 		}
-		shell_exec(system::getCmdSudo() . ' chmod +x /tmp/jeedom_fix_package');
-		if (class_exists('log')) {
-			if ($_plugin != '') {
-				$log = log::getPathToLog($_plugin . '_packages');
-				log::clear($_plugin . '_packages');
-			} else {
-				$log = log::getPathToLog('packages');
-				log::clear('packages');
+		// Sans contenu fourni, conserver le chemin utilisé par les anciens appelants.
+		$temporary = $_script !== '';
+		$script = $temporary ? self::writePackageScript($_script) : '/tmp/jeedom_fix_package';
+		$runner = '/bin/bash ' . escapeshellarg(self::APT_HELPER);
+		if ($_foreground) {
+			try {
+				passthru($runner . ' run ' . escapeshellarg($script) . ' 2>&1', $status);
+				if ($status === 75) {
+					throw new Exception('APT occupé après 10 minutes d’attente cumulée. Relancez l’installation plus tard.');
+				}
+				if ($status !== 0) {
+					throw new Exception('Échec de l’installation des dépendances.');
+				}
+			} finally {
+				if ($temporary) {
+					unlink($script);
+				}
 			}
-		} else {
-			$log = '/tmp/jeedom_fix_package_log';
+			return;
 		}
-		if (!self::checkHasExec('at')) {
-			exec(system::getCmdSudo() . '/bin/bash /tmp/jeedom_fix_package >> ' . escapeshellarg($log) . ' 2>&1 &');
-		} else {
-			if (!file_exists($log)) {
-				touch($log);
+
+		$log = self::packageLog($_plugin, true);
+		$command = $runner . ' background ' . escapeshellarg($script);
+		if ($temporary) {
+			$command .= ' ' . escapeshellarg(self::packageInstallProgressFile($_plugin));
+		}
+		$command .= ' >> ' . escapeshellarg($log) . ' 2>&1';
+		$hasAt = self::checkHasExec('at');
+		if (!$hasAt || !self::isAtdRunning()) {
+			if ($hasAt) {
+				file_put_contents($log, __('Le service atd ne répond pas : installation lancée sans at.', __FILE__) . "\n", FILE_APPEND);
 			}
-			$atCommand = '/bin/bash /tmp/jeedom_fix_package >> ' . escapeshellarg($log) . ' 2>&1';
-			exec('printf "%s\\n" ' . escapeshellarg($atCommand) . ' | ' . system::getCmdSudo() . 'at now');
+			exec(self::getCmdSudo() . '/bin/bash -c ' . escapeshellarg($command) . ' >/dev/null 2>&1 &');
+			return;
+		}
+		if (!file_exists($log)) {
+			touch($log);
+		}
+		exec('printf "%s\\n" ' . escapeshellarg($command) . ' | ' . self::getCmdSudo() . 'at now', $output, $status);
+		if ($status !== 0) {
+			if ($temporary) {
+				unlink($script);
+			}
+			throw new Exception(__('Impossible de planifier l’installation des dépendances.', __FILE__));
 		}
 	}
 
+	// Sans atd, at accepte la tâche et répond 0, mais elle ne part jamais.
+	public static function isAtdRunning(): bool {
+		$pid = (int) @file_get_contents('/run/atd.pid');
+		if ($pid > 0 && file_exists('/proc/' . $pid)) {
+			return true;
+		}
+		exec(self::getCmdSudo() . 'systemctl start atd > /dev/null 2>&1', $output, $status);
+		return $status === 0;
+	}
+
+	private static function writePackageScript(string $_contents): string {
+		// Une seconde demande ne doit pas écraser le script en attente du verrou.
+		$path = tempnam('/tmp', 'jeedom_fix_package_');
+		if (!$path) {
+			throw new Exception(__('Impossible de préparer le script d’installation.', __FILE__));
+		}
+		if (file_put_contents($path, $_contents) !== strlen($_contents)) {
+			unlink($path);
+			throw new Exception(__('Impossible d’écrire le script d’installation.', __FILE__));
+		}
+		return $path;
+	}
+
+	public static function canRepairApt(): bool {
+		return is_dir('/var/lib/apt') && jeedom::isCapable('sudo');
+	}
+
+	public static function repairApt(int $_userId, string $_confirmation = ''): array {
+		if (!self::canRepairApt()) {
+			throw new Exception(__('Déblocage APT indisponible sur ce système.', __FILE__));
+		}
+		$command = 'sudo -n /bin/bash ' . escapeshellarg(__DIR__ . '/../../install/repair_apt.sh');
+		$key = 'aptRepair::' . $_userId;
+		// Le navigateur confirme le diagnostic. Il ne choisit jamais le processus à arrêter.
+		if ($_confirmation === '') {
+			exec($command . ' --check', $output, $status);
+		} else {
+			$request = cache::byKey($key)->getValue([]);
+			if (!isset($request['token'], $request['target']) || !hash_equals($request['token'], $_confirmation)) {
+				throw new Exception(__('Confirmation expirée. Relancez le diagnostic APT.', __FILE__));
+			}
+			cache::delete($key);
+			$log = escapeshellarg(log::getPathToLog('apt_repair'));
+			exec($command . ' --start ' . escapeshellarg($request['target']) . ' >> ' . $log . ' 2>&1', $output, $status);
+		}
+		if ($status !== 0) {
+			$errors = [
+				10 => __('dpkg est actif ou le détenteur du verrou ne peut pas être identifié avec certitude. Réessayez plus tard.', __FILE__),
+				11 => __('Le verrou quotidien est occupé sans processus APT identifiable. Réessayez plus tard.', __FILE__),
+				12 => __('Un déblocage est déjà en cours. Consultez le log apt_repair.', __FILE__),
+				13 => __('La situation a changé. Relancez le diagnostic APT.', __FILE__),
+			];
+			throw new Exception($errors[$status] ?? __('Impossible de lancer le dépannage APT.', __FILE__));
+		}
+		if ($_confirmation !== '') {
+			return [];
+		}
+		if (!preg_match('/^((idle|apt|apt-get|unattended-upgrade):[0-9]+:[0-9]+) ([0-9]+)$/D', $output[0] ?? '', $matches)) {
+			throw new Exception(__('Diagnostic APT illisible.', __FILE__));
+		}
+		$token = bin2hex(random_bytes(16));
+		cache::set($key, ['token' => $token, 'target' => $matches[1]], 120);
+		return ['process' => $matches[2], 'duration' => (int) $matches[3], 'confirmation' => $token];
+	}
+
+	private static function packageLog(string $_plugin, bool $_clear = false): string {
+		if (!class_exists('log')) {
+			return '/tmp/jeedom_fix_package_log';
+		}
+		$name = $_plugin != '' ? $_plugin . '_packages' : 'packages';
+		$path = log::getPathToLog($name);
+		if ($_clear) {
+			log::clear($name);
+		}
+		return $path;
+	}
+
+	// Les installations locales s'exécutent dans un sous-shell pour isoler leur changement de répertoire.
 	public static function installPackage(string $_type, string $_package, string $_version = '', string $_plugin = '') {
 		switch ($_type) {
 			case 'apt':
 				if ($_package == 'node' || $_package == 'nodejs' || $_package == 'npm') {
-					return self::getCmdSudo() . ' chmod +x ' . __DIR__ . '/../../resources/install_nodejs.sh;' . self::getCmdSudo() . ' ' . __DIR__ . '/../../resources/install_nodejs.sh';
+					return self::getCmdAptWait('node');
 				}
-				return self::getCmdSudo() . ' apt-get install -o Dpkg::Options::="--force-confdef" -y ' . escapeshellarg($_package);
+				return self::getCmdAptWait('install', ['-o', 'Dpkg::Options::=--force-confdef', '-y', $_package]);
 			case 'pip3':
 				if ($_version != '') {
 					if (preg_match('/[<>]/', $_version)) {
@@ -830,7 +866,7 @@ class system {
 				if (!file_exists($packageDir . '/package.json')) {
 					return '';
 				}
-				return 'cd ' . escapeshellarg($packageDir) . ' && rm -rf node_modules;' . self::getCmdSudo() . ' NODE_OPTIONS=--dns-result-order=ipv4first npm install;' . self::getCmdSudo() . ' chown -R www-data:www-data *';
+				return '(cd ' . escapeshellarg($packageDir) . ' && rm -rf node_modules;' . self::getCmdSudo() . ' NODE_OPTIONS=--dns-result-order=ipv4first npm install;' . self::getCmdSudo() . ' chown -R www-data:www-data *)';
 			case 'yarn':
 				if (strpos($_package, '/') === false) {
 					return self::getCmdSudo() . ' yarn global add ' . escapeshellarg($_package);
@@ -839,7 +875,7 @@ class system {
 				if (!file_exists($packageDir . '/package.json')) {
 					return '';
 				}
-				return 'cd ' . escapeshellarg($packageDir) . ' && rm -rf node_modules;' . self::getCmdSudo() . ' yarn install;' . self::getCmdSudo() . ' chown -R www-data:www-data *';
+				return '(cd ' . escapeshellarg($packageDir) . ' && rm -rf node_modules;' . self::getCmdSudo() . ' yarn install;' . self::getCmdSudo() . ' chown -R www-data:www-data *)';
 			case 'plugin':
 				return 'php ' . __DIR__ . '/../php/jeecli.php plugin install ' . escapeshellarg($_package);
 			case 'composer':
@@ -850,7 +886,7 @@ class system {
 				if (!file_exists($packageDir . '/composer.json')) {
 					return '';
 				}
-				return 'cd ' . escapeshellarg($packageDir) . ' && rm -rf vendor;export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . self::getCmdSudo() . ' composer install --no-ansi --no-dev --no-interaction --no-plugins --no-progress --no-scripts --optimize-autoloader;' . self::getCmdSudo() . ' chown -R www-data:www-data *';
+				return '(cd ' . escapeshellarg($packageDir) . ' && rm -rf vendor;export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . self::getCmdSudo() . ' composer install --no-ansi --no-dev --no-interaction --no-plugins --no-progress --no-scripts --optimize-autoloader;' . self::getCmdSudo() . ' chown -R www-data:www-data *)';
 		}
 	}
 
@@ -873,24 +909,23 @@ class system {
 		return self::$_os_version;
 	}
 
+	public static function getDebianMajorVersion(): int {
+		$version = strtolower(trim((string) self::getOsVersion()));
+		// /etc/debian_version can also contain a codename such as bullseye/sid.
+		$codenames = ['bullseye' => 11, 'bookworm' => 12, 'trixie' => 13];
+		return $codenames[explode('/', $version, 2)[0]] ?? (int) $version;
+	}
+
 	public static function checkInstallationLog(string $_plugin = ''): string {
-		if (class_exists('log')) {
-			if ($_plugin != '') {
-				$log = log::getPathToLog($_plugin . '_packages');
-			} else {
-				$log = log::getPathToLog('packages');
-			}
-		} else {
-			$log = '/tmp/jeedom_fix_package_log';
-		}
+		$log = self::packageLog($_plugin);
 		if (file_exists($log)) {
 			$fix = '';
 			$data = file_get_contents($log);
 			if (strpos($data, 'dpkg configure -a')) {
-				$fix .= "sudo dpkg --configure -a --force-confdef\n";
+				$fix .= self::getCmdAptWait('configure') . "\n";
 			}
 			if (strpos($data, 'oldstable')) {
-				$fix .= "sudo apt-get --allow-releaseinfo-change\n";
+				$fix .= self::getCmdAptWait('--allow-releaseinfo-change') . "\n";
 			}
 			return $fix;
 		}

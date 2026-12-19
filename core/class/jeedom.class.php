@@ -273,6 +273,21 @@ class jeedom {
 			'key' => 'jeedom::version'
 		);
 
+		// Core branch
+		if (config::byKey('core::repo::provider') === 'default') {
+			$branch = config::byKey('core::branch', 'core', update::DEFAULT_CORE_BRANCH);
+			$valid = update::isCoreBranchValid($branch);
+			if ($valid !== null) {
+				$return[] = array(
+					'name' => __('Branche du core', __FILE__),
+					'state' => $valid,
+					'result' => htmlspecialchars($branch, ENT_QUOTES, 'UTF-8') . ($valid ? '' : ' (' . __('introuvable', __FILE__) . ')'),
+					'comment' => $valid ? '' : update::getCoreBranchInvalidMessage(),
+					'key' => 'coreBranch'
+				);
+			}
+		}
+
 		// Sudo rights
 		$sudoState = self::isCapable('sudo', true);
 		$return[] = array(
@@ -286,19 +301,8 @@ class jeedom {
 		// OS version
 		$distrib = system::getDistrib();
 		$osVersion = system::getOsVersion();
-		$osState = true;
-		if ($distrib != 'debian') {
-			$osState = false;
-		} else {
-			$majorVersion = intval($osVersion);
-			if ($majorVersion > 0) {
-				if ($majorVersion < config::byKey('os::min') || $majorVersion > config::byKey('os::max')) {
-					$osState = false;
-				}
-			} else if (strpos($osVersion, 'bookworm') === false && strpos($osVersion, 'trixie') === false) {
-				$osState = false;
-			}
-		}
+		$majorVersion = system::getDebianMajorVersion();
+		$osState = $distrib == 'debian' && $majorVersion >= config::byKey('os::min') && $majorVersion <= config::byKey('os::max');
 		$return[] = array(
 			'name' => __('Version système', __FILE__),
 			'state' => $osState,
@@ -1377,6 +1381,12 @@ class jeedom {
 			}
 
 			try {
+				securityUpdates::clearPreviousBootAlerts();
+			} catch (\Throwable $e) {
+				log::add('starting', 'error', log::exception($e));
+			}
+
+			try {
 				log::add('starting', 'debug', __('Consolidation de l\'historique', __FILE__));
 				history::checkCurrentValueAndHistory();
 			} catch (\Throwable $e) {
@@ -1502,6 +1512,11 @@ class jeedom {
 		}
 		try {
 			cache::clean();
+		} catch (\Throwable $e) {
+			log::add('jeedom', 'error', log::exception($e));
+		}
+		try {
+			securityUpdates::cronHourly();
 		} catch (\Throwable $e) {
 			log::add('jeedom', 'error', log::exception($e));
 		}

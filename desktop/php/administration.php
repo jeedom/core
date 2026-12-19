@@ -1830,7 +1830,7 @@ $productName = config::byKey('product_name');
 													<option value="master">{{Stable}}</option>
 												</optgroup>
 												<?php
-												$currentBranch = (string) config::byKey('core::branch', 'core', 'master');
+												$currentBranch = (string) config::byKey('core::branch', 'core', update::DEFAULT_CORE_BRANCH);
 												$branches = [];
 												if (config::byKey('core::repo::provider') === 'default') {
 													try {
@@ -1845,7 +1845,7 @@ $productName = config::byKey('product_name');
 												}
 												echo '<optgroup label="{{Branches (Pas de support)}}">';
 												foreach ($branches as $branch) {
-													if ($branch !== 'master') {
+													if ($branch !== update::DEFAULT_CORE_BRANCH) {
 														$name = htmlspecialchars($branch, ENT_QUOTES, 'UTF-8');
 														echo '<option value="' . $name . '">' . $name . '</option>';
 													}
@@ -2184,6 +2184,35 @@ $productName = config::byKey('product_name');
 			<div role="tabpanel" class="tab-pane" id="ostab">
 				<br>
 				<form class="form-horizontal">
+					<?php if (securityUpdates::supported()) { ?>
+						<fieldset>
+							<legend><i class="fas fa-shield-alt"></i> {{Mises à jour de sécurité Debian}}</legend>
+							<div class="form-group">
+								<label class="col-lg-4 col-md-4 col-sm-5 control-label">{{Installation automatique des mises à jour de sécurité}}</label>
+								<fieldset id="div_securityUpdates" class="col-lg-8 col-md-8 col-sm-7" style="margin:0">
+									<span data-status role="status">{{Lecture de la configuration…}}</span>
+									<button type="button" class="btn btn-success hidden" data-operation="enable">{{Activer}}</button>
+									<button type="button" class="btn btn-warning hidden" data-operation="disable">{{Désactiver}}</button>
+									<button type="button" class="btn btn-default" data-operation="status" title="{{Actualiser}}"><i class="fas fa-sync"></i></button>
+									<div class="help-block hidden" data-external>{{La configuration existante du système est conservée. Elle peut couvrir d’autres dépôts.}}</div>
+									<div class="hidden" data-history>
+										<div>{{Dernière actualisation des dépôts}} · <strong data-lists></strong></div>
+										<div>{{Dernier passage automatique réussi}} · <strong data-run></strong></div>
+										<div>{{Paquets installés ou mis à jour le jour du dernier passage, jusqu’à cette heure}} · <strong data-count></strong></div>
+										<div class="text-warning hidden" data-late>{{Au moins 7 jours sans actualisation des dépôts ou sans passage réussi.}}</div>
+										<div class="hidden" data-reboot>
+											<i class="fas fa-exclamation-circle danger" aria-hidden="true"></i>
+											<strong>{{Redémarrage de la box nécessaire.}}</strong> {{Redémarrer Jeedom seul ne suffit pas.}}
+										</div>
+										<div class="hidden" data-reboot-recommended>
+											<i class="fas fa-exclamation-triangle warning" aria-hidden="true"></i>
+											<strong>{{Redémarrage de la box recommandé.}}</strong> {{Certains services utilisent encore d’anciennes versions de bibliothèques.}}
+										</div>
+									</div>
+								</fieldset>
+							</div>
+						</fieldset>
+					<?php } ?>
 					<fieldset>
 						<legend><i class="fas fa-hospital-symbol"></i> {{Vérifications Système}}</legend>
 						<div class="form-group">
@@ -2211,6 +2240,14 @@ $productName = config::byKey('product_name');
 								<a class="btn btn-info" id="bt_checkPackage" style="width:50%;"><i class="fas fa-box-open"></i> {{Vérifier}}</a>
 							</div>
 						</div>
+						<?php if (system::canRepairApt()) { ?>
+							<div class="form-group">
+								<label class="col-lg-4 col-md-4 col-sm-5 col-xs-8 control-label" for="bt_repairApt"><i class="fas fa-box-open"></i> {{Gestionnaire de paquets}}</label>
+								<div class="col-lg-3 col-md-4 col-sm-5 col-xs-4">
+									<button type="button" class="btn btn-warning" id="bt_repairApt"><i class="fas fa-unlock-alt"></i> {{Débloquer APT}}</button>
+								</div>
+							</div>
+						<?php } ?>
 						<div class="form-group">
 							<label class="col-lg-4 col-md-4 col-sm-5 col-xs-8 control-label"><i class="fas fa-database"></i> {{Vérification de la base de données}}
 								<sup><i class="fas fa-question-circle" tooltip="{{Vérifie que la base de données est conforme à ce qui est attendu.}}"></i></sup>
