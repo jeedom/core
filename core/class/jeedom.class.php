@@ -1086,12 +1086,8 @@ class jeedom {
 	}
 
 	public static function getRequirements(): array {
-		static $requirements = null;
-		if ($requirements === null) {
-			$path = __DIR__ . '/../../requirements.json';
-			$requirements = is_readable($path) ? is_json(file_get_contents($path), array()) : array();
-		}
-		return $requirements;
+		$path = __DIR__ . '/../../requirements.json';
+		return is_readable($path) ? is_json(file_get_contents($path), array()) : array();
 	}
 
 	public static function getDocUrl(string $_section, string $_page = '', ?string $_version = null): string {
