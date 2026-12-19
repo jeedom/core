@@ -427,14 +427,18 @@ function checkCoreArchive(string $_dir): void {
 		return;
 	}
 
-	// Pre-update from 4.6 only copies this script. Only accept the original 4.7 requirements.
+	// Pre-update from 4.6 only copies this script. Limit this transition to 4.7.
 	$os = parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW);
-	$requirements = $requirements ?? array();
-	ksort($requirements);
-	if (!preg_match('/^4\.7\.\d+$/D', $version)
-		|| $requirements !== array('distribution' => 'debian', 'minOsVersion' => 11, 'minPhpVersion' => '7.4')
-		|| ($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $requirements['minOsVersion']
-		|| version_compare(PHP_VERSION, $requirements['minPhpVersion'], '<')) {
-		throw new Exception(__('Installez d’abord le Core 4.7 sur Debian 11 et PHP 7.4 minimum.', __FILE__));
+	$minOsVersion = $requirements['minOsVersion'] ?? null;
+	$minPhpVersion = $requirements['minPhpVersion'] ?? null;
+	if (!preg_match('/^4\.7\.\d+$/D', $version) || ($requirements['distribution'] ?? '') !== 'debian'
+		|| !is_int($minOsVersion) || $minOsVersion < 1
+		|| !is_string($minPhpVersion) || !preg_match('/^[1-9]\d*\.\d+(?:\.\d+)?$/D', $minPhpVersion)
+		|| array_key_exists('minCoreVersion', $requirements)) {
+		throw new Exception(__('Installez d’abord une version compatible du Core 4.7.', __FILE__));
+	}
+	if (($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $minOsVersion
+		|| version_compare(PHP_VERSION, $minPhpVersion, '<')) {
+		throw new Exception(sprintf(__('Installez d’abord Debian %s et PHP %s minimum pour le Core 4.7.', __FILE__), $minOsVersion, $minPhpVersion));
 	}
 }

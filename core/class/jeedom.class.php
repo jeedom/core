@@ -306,10 +306,13 @@ class jeedom {
 		);
 
 		// OS version
+		$requirements = self::getRequirements();
 		$distrib = system::getDistrib();
 		$osVersion = system::getOsVersion();
 		$majorVersion = system::getDebianMajorVersion();
-		$osState = $distrib == 'debian' && $majorVersion >= config::byKey('os::min') && $majorVersion <= config::byKey('os::max');
+		$osState = $distrib === ($requirements['distribution'] ?? null)
+			&& isset($requirements['minOsVersion']) && $majorVersion >= $requirements['minOsVersion']
+			&& (!isset($requirements['maxOsVersion']) || $majorVersion <= $requirements['maxOsVersion']);
 		$return[] = array(
 			'name' => __('Version système', __FILE__),
 			'state' => $osState,
@@ -386,7 +389,7 @@ class jeedom {
 
 		// PHP version
 		$phpVersion = phpversion();
-		$phpState = version_compare($phpVersion, '7.4', '>=');
+		$phpState = is_string($requirements['minPhpVersion'] ?? null) && version_compare($phpVersion, $requirements['minPhpVersion'], '>=');
 		$return[] = array(
 			'name' => __('Version PHP', __FILE__),
 			'state' => $phpState,
@@ -1080,6 +1083,15 @@ class jeedom {
 		$path = __DIR__ . '/../config/version';
 		$version = file_exists($path) ? trim(file_get_contents($path)) : '';
 		return $version;
+	}
+
+	public static function getRequirements(): array {
+		static $requirements = null;
+		if ($requirements === null) {
+			$path = __DIR__ . '/../../requirements.json';
+			$requirements = is_readable($path) ? is_json(file_get_contents($path), array()) : array();
+		}
+		return $requirements;
 	}
 
 	public static function getDocUrl(string $_section, string $_page = '', ?string $_version = null): string {

@@ -1,5 +1,6 @@
 {
   "distribution": "debian",
   "minOsVersion": 11,
+  "maxOsVersion": 13,
   "minPhpVersion": "7.4"
 }

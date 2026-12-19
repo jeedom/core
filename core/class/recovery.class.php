@@ -152,7 +152,7 @@ class recovery {
 		return cache::byKey(self::PROGRESS)->getValue();
 	}
 
-	private static function setProgress(array $_progress, int $_pause = null): void {
+	private static function setProgress(array $_progress, ?int $_pause = null): void {
 		cache::byKey(self::PROGRESS)->setValue(json_encode($_progress))->setLifetime(60)->save();
 
 		if ($_pause) {
@@ -273,9 +273,11 @@ class recovery {
 		}
 
 		$imgInfos = json_decode($jsonContent, true);
-		$minOsVersion = config::byKey('os::min');
-		$currentOsVersion = trim(shell_exec('lsb_release -rs'));
-		$osVersion = ((int) $currentOsVersion > (int) $minOsVersion) ? $currentOsVersion : $minOsVersion;
+		$minOsVersion = jeedom::getRequirements()['minOsVersion'] ?? null;
+		if (!is_int($minOsVersion) || $minOsVersion < 1) {
+			throw new Exception(__('Fichier requirements.json absent ou invalide.', __FILE__));
+		}
+		$osVersion = max(system::getDebianMajorVersion(), $minOsVersion);
 		if (isset($imgInfos[$osVersion]) && isset($imgInfos[$osVersion]['name']) && isset($imgInfos[$osVersion]['SHA256'])) {
 			$imgInfos[$osVersion]['url'] = $url . $_hardware . '/' . $imgInfos[$osVersion]['name'];
 			$imgInfos[$osVersion]['size'] = ceil((int) trim(shell_exec("curl -sI " . $imgInfos[$osVersion]['url'] . " | grep content-length | awk '{print $2}'")) / 1024);
