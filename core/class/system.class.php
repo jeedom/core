@@ -18,8 +18,11 @@
 
 /* * ***************************Includes********************************* */
 
+require_once __DIR__ . '/fileLock.class.php';
+
 class system {
 
+	private const PACKAGE_LOCK = __DIR__ . '/../../log/.packages';
 	private const APT_HELPER = __DIR__ . '/../../resources/apt_wait.sh';
 
 	private static $_hasExec = array();
@@ -429,7 +432,7 @@ class system {
 		return false;
 	}
 
-	public static function checkAndInstall(array $_packages, bool $_fix = false, bool $_foreground = false, string $_plugin = '', bool $_force = false) {
+	public static function checkAndInstall(array $_packages, bool $_fix = false, bool $_foreground = false, string $_plugin = '', bool $_force = false, $_launch = null) {
 		$return = array();
 		foreach ($_packages as $type => $value) {
 			if ($type == 'post-install' || $type == 'pre-install') {
@@ -578,6 +581,9 @@ class system {
 
 		// Éviter la prise du verrou APT lors d'un simple contrôle de cohérence.
 		if (empty($toInstall) && empty($before) && empty($after)) {
+			if (is_resource($_launch)) {
+				fclose($_launch);
+			}
 			if ($_foreground && $endPlugin != '') {
 				echo shell_exec($endPlugin . ' 2>&1');
 			}
@@ -608,7 +614,7 @@ class system {
 		}
 
 		$script = self::buildPackageScript($steps, $_plugin, $_foreground);
-		self::launchScriptPackage($_plugin, $_force, $script, $_foreground);
+		self::launchScriptPackage($_plugin, $_force, $script, $_foreground, $_launch);
 	}
 
 	private static function packageHook(string $_path): string {
@@ -679,88 +685,122 @@ class system {
 		return '/tmp/jeedom_install_in_progress' . ($_plugin !== '' ? '_' . $_plugin : '');
 	}
 
+	private static function packageLockPath(string $_plugin): string {
+		if ($_plugin !== '') {
+			plugin::validatePluginId($_plugin);
+		}
+		return self::PACKAGE_LOCK . ($_plugin === '' ? '' : '_' . $_plugin) . '.lock';
+	}
+
+	// Garder le second argument pour les plugins existants. La durée ne détermine plus l'état.
 	public static function hasPackageInstallProgress(string $_plugin = '', int $_maxMinutes = 30): bool {
-		$progressFile = self::packageInstallProgressFile($_plugin);
-		clearstatcache(true, $progressFile);
-		$modified = @filemtime($progressFile);
-		if ($modified === false) {
-			return false;
-		}
-		$now = time();
-		if (($modified <= $now && $modified > $now - max(1, $_maxMinutes) * 60)
-			|| self::ps('/bin/bash[[:space:]]\+/tmp/jeedom_fix_package\(_[[:alnum:]]\+\)\?\([[:space:]]\|$\)')
-			|| self::ps('dpkg ') || self::ps('apt-get ')) {
-			return true;
-		}
-		// An interrupted job can leave its progress file behind. Keep a file updated during the checks.
-		clearstatcache(true, $progressFile);
-		if (@filemtime($progressFile) === $modified) {
-			exec(self::getCmdSudo() . 'rm -f -- ' . escapeshellarg($progressFile));
-		}
-		clearstatcache(true, $progressFile);
-		return is_file($progressFile);
+		return fileLock::isLocked(self::packageLockPath($_plugin));
 	}
 
 	public static function installPackageInProgress(string $_plugin = '', bool $_waitForApt = false): bool {
-		// Le lanceur attend les verrous APT à l'exécution. Toujours vérifier les tâches Jeedom.
-		if (!$_waitForApt && (count(self::ps('dpkg ')) > 0 || count(self::ps('apt-get ')) > 0)) {
-			return true;
+		foreach (glob(self::PACKAGE_LOCK . '*.lock') ?: [] as $path) {
+			if (fileLock::isLocked($path)) {
+				return true;
+			}
 		}
-		if (self::hasPackageInstallProgress($_plugin)) {
-			return true;
+		if (!$_waitForApt) {
+			exec(self::getCmdSudo() . '/bin/bash ' . escapeshellarg(self::APT_HELPER) . ' busy', $output, $status);
+			return $status === 0;
 		}
-		return !empty(glob('/tmp/jeedom_install_in_progress*'));
+		return false;
 	}
 
-	public static function launchScriptPackage(string $_plugin = '', bool $_force = false, string $_script = '', bool $_foreground = false) {
-		if (!$_foreground && !$_force && self::installPackageInProgress($_plugin, true)) {
-			throw new \Exception(__('Installation de package impossible car il y a déjà une installation en cours', __FILE__));
+	/** @return resource Réserver le lancement avant de toucher au démon, au journal ou au script. */
+	public static function reservePackageInstallation(string $_plugin, bool $_allowOther = false) {
+		$busy = 'Une installation de dépendances est déjà en cours.';
+		// Un pré-install peut déjà démarrer un autre plugin pendant le passage de relais à atd.
+		$mode = ($_allowOther && getenv('JEEDOM_APT_BUDGET')) ? LOCK_EX : (LOCK_EX | LOCK_NB);
+		$launch = fileLock::acquire(__DIR__ . '/../../log/.package-start.lock', $mode, 'Verrou de lancement indisponible.', $busy);
+		if (!$_allowOther && self::installPackageInProgress($_plugin, true)) {
+			throw new RuntimeException($busy, 409);
 		}
+		// Créer le fichier avec le compte appelant avant le passage par sudo ou atd.
+		fclose(fileLock::acquire(self::packageLockPath($_plugin), LOCK_SH | LOCK_NB, 'Verrou des dépendances indisponible.', $busy));
+		return $launch;
+	}
+
+	public static function launchScriptPackage(string $_plugin = '', bool $_force = false, string $_script = '', bool $_foreground = false, $_launch = null) {
+		$_launch ??= self::reservePackageInstallation($_plugin, $_force || $_foreground);
 		// Sans contenu fourni, conserver le chemin utilisé par les anciens appelants.
 		$temporary = $_script !== '';
 		$script = $temporary ? self::writePackageScript($_script) : '/tmp/jeedom_fix_package';
-		$runner = '/bin/bash ' . escapeshellarg(self::APT_HELPER);
-		if ($_foreground) {
-			try {
-				passthru($runner . ' run ' . escapeshellarg($script) . ' 2>&1', $status);
+		try {
+			if ($_foreground) {
+				// Le lanceur APT conserve aussi le verrou si le processus PHP disparaît.
+				$lock = fileLock::acquire(self::packageLockPath($_plugin));
+				fclose($_launch);
+				$process = proc_open(['/bin/bash', self::APT_HELPER, $temporary ? 'run-temporary' : 'run', $script], [2 => ['redirect', 1], 3 => $lock], $pipes);
+				if (!is_resource($process)) {
+					throw new RuntimeException('Impossible de démarrer l’installation des dépendances.', 503);
+				}
+				$temporary = false; // Le lanceur nettoie le script même si PHP est arrêté.
+				$status = proc_close($process);
 				if ($status === 75) {
 					throw new Exception('APT occupé après 10 minutes d’attente cumulée. Relancez l’installation plus tard.');
 				}
 				if ($status !== 0) {
 					throw new Exception('Échec de l’installation des dépendances.');
 				}
-			} finally {
-				if ($temporary) {
-					unlink($script);
-				}
+				return;
 			}
-			return;
+			$command = '/bin/bash ' . escapeshellarg(self::APT_HELPER) . ' background ' . escapeshellarg($script);
+			if ($temporary) {
+				$command .= ' ' . escapeshellarg(self::packageInstallProgressFile($_plugin));
+			}
+			self::launchDependencyScript($_plugin, $command, self::packageLog($_plugin, true), $_launch);
+			$temporary = false; // apt_wait.sh est maintenant responsable du nettoyage.
+		} finally {
+			if (isset($lock)) {
+				fclose($lock);
+			}
+			if ($temporary) {
+				@unlink($script);
+			}
+		}
+	}
+
+	/** @param resource $_launch Réservation conservée jusqu'à la prise du verrou par la tâche. */
+	public static function launchDependencyScript(string $_plugin, string $_command, string $_log, $_launch): void {
+		$hasAt = self::checkHasExec('at');
+		$useAt = $hasAt && self::isAtdRunning();
+		if ($hasAt && !$useAt) {
+			file_put_contents($_log, __('Le service atd ne répond pas : installation lancée sans at.', __FILE__) . "\n", FILE_APPEND);
+		}
+		if (!file_exists($_log) && !touch($_log)) {
+			throw new RuntimeException('Impossible de créer le journal des dépendances.', 503);
 		}
 
-		$log = self::packageLog($_plugin, true);
-		$command = $runner . ' background ' . escapeshellarg($script);
-		if ($temporary) {
-			$command .= ' ' . escapeshellarg(self::packageInstallProgressFile($_plugin));
+		// atd ne transmet pas les descripteurs du lanceur. La tâche retire le témoin sous
+		// verrou, avant toute exécution. Une tâche annulée ne pourra pas démarrer en retard.
+		$pending = tempnam('/tmp', 'jeedom_package_start_');
+		if ($pending === false) {
+			throw new RuntimeException('Impossible de préparer le lancement des dépendances.');
 		}
-		$command .= ' >> ' . escapeshellarg($log) . ' 2>&1';
-		$hasAt = self::checkHasExec('at');
-		if (!$hasAt || !self::isAtdRunning()) {
-			if ($hasAt) {
-				file_put_contents($log, __('Le service atd ne répond pas : installation lancée sans at.', __FILE__) . "\n", FILE_APPEND);
+		$run = 'rm -- ' . escapeshellarg($pending) . ' 2>/dev/null && exec ' . $_command . ' >> ' . escapeshellarg($_log) . ' 2>&1';
+		// Le verrou reste dans flock et ne fuit pas dans les démons lancés par le plugin.
+		$command = 'flock -w 1 -o ' . escapeshellarg(self::packageLockPath($_plugin)) . ' /bin/bash -c ' . escapeshellarg($run);
+		if ($useAt) {
+			exec('printf "%s\n" ' . escapeshellarg($command) . ' | ' . self::getCmdSudo() . 'at now', $output, $status);
+		} else {
+			exec(self::getCmdSudo() . '/bin/bash -c ' . escapeshellarg($command) . ' >/dev/null 2>&1 &', $output, $status);
+		}
+		// Attendre au plus 5 secondes le démarrage, jamais la fin de l'installation.
+		for ($i = 0; $status === 0 && $i < 250; $i++) {
+			clearstatcache(true, $pending);
+			if (!file_exists($pending)) {
+				break;
 			}
-			exec(self::getCmdSudo() . '/bin/bash -c ' . escapeshellarg($command) . ' >/dev/null 2>&1 &');
-			return;
+			usleep(20000);
 		}
-		if (!file_exists($log)) {
-			touch($log);
+		if (file_exists($pending) && @unlink($pending)) {
+			throw new RuntimeException('Impossible de démarrer l’installation des dépendances.', 503);
 		}
-		exec('printf "%s\\n" ' . escapeshellarg($command) . ' | ' . self::getCmdSudo() . 'at now', $output, $status);
-		if ($status !== 0) {
-			if ($temporary) {
-				unlink($script);
-			}
-			throw new Exception(__('Impossible de planifier l’installation des dépendances.', __FILE__));
-		}
+		fclose($_launch);
 	}
 
 	// Sans atd, at accepte la tâche et répond 0, mais elle ne part jamais.

@@ -108,7 +108,16 @@ runAptGet() {
 # Le lanceur crée le compteur une fois. Les commandes suivantes le reçoivent
 # en premier argument, car sudo filtre les variables d'environnement.
 case "$1" in
-  run)        shift; runInstallation "$@"; exit $? ;;
+  busy)       lockHeld "$dpkgLocks|$archiveLock|$listLock|$daily"; exit $? ;;
+  run|run-temporary)
+    if [[ $1 == run-temporary ]]; then
+      trap 'rm -f -- "$1"' EXIT
+    fi
+    shift
+    # Le descripteur 3 appartient au lanceur, aucun démon ne doit en hériter.
+    runInstallation "$@" 3<&-
+    exit $?
+    ;;
   background) shift; runBackground "$@"; exit $? ;;
 esac
 

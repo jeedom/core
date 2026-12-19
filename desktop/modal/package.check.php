@@ -54,7 +54,7 @@ foreach ($result as $key => $packages) {
   }
 }
 ksort($datas);
-if (count(system::ps('dpkg ')) > 0 || count(system::ps('apt-get ')) > 0) {
+if (system::installPackageInProgress()) {
   echo '<div class="alert alert-danger">{{Attention il y a déjà une installation de package en cours.Cliquez sur le bouton rafraichir jusqu\'a ce que ca soit fini}}</div>';
 }
 ?>

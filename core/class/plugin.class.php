@@ -603,7 +603,7 @@ class plugin {
 				} catch (Exception $e) {
 				}
 			} else if ($dependancy_info['state'] == 'in_progress' && $dependancy_info['duration'] > $plugin->getMaxDependancyInstallTime()
-				&& !is_file(self::getPluginPath($plugin->getId()) . '/plugin_info/packages.json')) {
+				&& !system::hasPackageInstallProgress($plugin->getId()) && !is_file(self::getPluginPath($plugin->getId()) . '/plugin_info/packages.json')) {
 				if (isset($dependancy_info['progress_file']) && file_exists($dependancy_info['progress_file'])) {
 					shell_exec('rm ' . $dependancy_info['progress_file']);
 				}
@@ -1103,66 +1103,43 @@ class plugin {
 
 	public function dependancy_info($_refresh = false) {
 		$plugin_id = $this->getId();
-		$cache = cache::byKey('dependancy' . $this->getId());
-		if ($_refresh) {
+		$running = system::hasPackageInstallProgress($plugin_id);
+		$cache = cache::byKey('dependancy' . $plugin_id);
+		if ($_refresh || $running) {
 			$cache->remove();
 		} else {
 			$return = $cache->getValue();
 			if (is_array($return) && $return['state'] == 'ok') {
-				return $cache->getValue();
+				return $return;
 			}
 		}
-		if (file_exists(__DIR__ . '/../../plugins/' . $plugin_id . '/plugin_info/packages.json')) {
-			$return = array('log' => $plugin_id . '_packages');
-			$packages = system::checkAndInstall(json_decode(file_get_contents(__DIR__ . '/../../plugins/' . $plugin_id . '/plugin_info/packages.json'), true), false, false, $plugin_id);
-			$has_dep_to_install = false;
-			foreach ($packages as $package => $info) {
-				if ($info['status'] != 0 || $info['optional']) {
-					continue;
+		$packagesFile = self::getPluginPath($plugin_id) . '/plugin_info/packages.json';
+		if (is_file($packagesFile)) {
+			$return = array('log' => $plugin_id . '_packages', 'progress_file' => system::packageInstallProgressFile($plugin_id), 'state' => 'ok');
+			if (!$running) {
+				$packages = system::checkAndInstall(json_decode(file_get_contents($packagesFile), true), false, false, $plugin_id);
+				foreach ($packages as $info) {
+					if ($info['status'] == 0 && !$info['optional']) {
+						$return['state'] = 'nok';
+						break;
+					}
 				}
-				$has_dep_to_install = true;
-			}
-			$return['state'] = ($has_dep_to_install) ? 'nok' : 'ok';
-			$return['progress_file'] = system::packageInstallProgressFile($plugin_id);
-			if (system::hasPackageInstallProgress($plugin_id, (int) $this->getMaxDependancyInstallTime())) {
-				$progression = trim(file_get_contents($return['progress_file']));
-				if ($progression != '') {
-					$return['progression'] = $progression;
-				}
-				$return['state'] = 'in_progress';
-				if (config::byKey('lastDependancyInstallTime', $plugin_id) == '') {
-					config::save('lastDependancyInstallTime', date('Y-m-d H:i:s'), $plugin_id);
-				}
-				$return['duration'] = round((strtotime('now') - strtotime(config::byKey('lastDependancyInstallTime', $plugin_id))) / 60);
-			} else {
-				$return['duration'] = -1;
-			}
-			$return['last_launch'] = config::byKey('lastDependancyInstallTime', $this->getId(), __('Inconnue', __FILE__));
-			$return['auto'] = config::byKey('dependancyAutoMode', $this->getId(), 1);
-
-			if ($return['state'] === 'ok' && method_exists($plugin_id, 'additionnalDependancyCheck')) {
-				$additionnal = $plugin_id::additionnalDependancyCheck();
-				if (isset($additionnal['state'])) {
-					$return['state'] = $additionnal['state'];
+				if ($return['state'] === 'ok' && method_exists($plugin_id, 'additionnalDependancyCheck')) {
+					$additional = $plugin_id::additionnalDependancyCheck();
+					$return['state'] = $additional['state'] ?? 'ok';
 				}
 			}
-
-			if ($return['state'] === 'ok') {
-				cache::set('dependancy' . $this->getId(), $return);
+		} else {
+			if ($this->getHasDependency() != 1 || !method_exists($plugin_id, 'dependancy_info')) {
+				return array('state' => 'nok', 'log' => 'nok');
 			}
-			return $return;
+			$return = $plugin_id::dependancy_info();
+			$return['log'] ??= '';
 		}
-		if ($this->getHasDependency() != 1 || !method_exists($plugin_id, 'dependancy_info')) {
-			return array('state' => 'nok', 'log' => 'nok');
-		}
-		$return = $plugin_id::dependancy_info();
-		if (!isset($return['log'])) {
-			$return['log'] = '';
-		}
-		if (isset($return['progress_file'])) {
-			if (@file_exists($return['progress_file'])) {
-				$return['state'] = 'in_progress';
-				$progression = trim(file_get_contents($return['progress_file']));
+		if ($running) {
+			$return['state'] = 'in_progress';
+			if (isset($return['progress_file'])) {
+				$progression = trim((string) @file_get_contents($return['progress_file']));
 				if ($progression != '') {
 					$return['progression'] = $progression;
 				}
@@ -1199,10 +1176,13 @@ class plugin {
 		if ($dependancy_info['state'] == 'in_progress') {
 			throw new Exception(__('Les dépendances sont déjà en cours d\'installation', __FILE__));
 		}
-		if (file_exists(__DIR__ . '/../../plugins/' . $plugin_id . '/plugin_info/packages.json')) {
+		$packagesFile = self::getPluginPath($plugin_id) . '/plugin_info/packages.json';
+		if (is_file($packagesFile)) {
+			$_forcePackages ??= $_force;
+			$launch = system::reservePackageInstallation($plugin_id, $_foreground || $_forcePackages);
 			$this->deamon_stop();
 			config::save('lastDependancyInstallTime', date('Y-m-d H:i:s'), $plugin_id);
-			system::checkAndInstall(json_decode(file_get_contents(__DIR__ . '/../../plugins/' . $plugin_id . '/plugin_info/packages.json'), true), true, $_foreground, $plugin_id, $_forcePackages ?? $_force);
+			system::checkAndInstall(json_decode(file_get_contents($packagesFile), true), true, $_foreground, $plugin_id, $_forcePackages, $launch);
 			$cache = cache::byKey('dependancy' . $this->getId());
 			$cache->remove();
 			return;
@@ -1219,6 +1199,7 @@ class plugin {
 				throw new Exception(__('Les dépendances d\'un autre plugin sont déjà en cours, veuillez attendre qu\'elles soient finies :', __FILE__) . ' ' . $plugin->getId());
 			}
 		}
+		$launch = system::reservePackageInstallation($plugin_id);
 		$cmd = $plugin_id::dependancy_install();
 		if (is_array($cmd) && count($cmd) == 2) {
 			$script = str_replace('#stype#', system::get('type'), $cmd['script']);
@@ -1230,15 +1211,7 @@ class plugin {
 					$action = '<a href="/index.php?v=d&p=plugin&id=' . $plugin_id . '">' . __('Configuration', __FILE__) . '</a>';
 					message::add($plugin_id, $message, $action);
 					config::save('lastDependancyInstallTime', date('Y-m-d H:i:s'), $plugin_id);
-					if (!system::checkHasExec('at') || !system::isAtdRunning()) {
-						exec(system::getCmdSudo() . '/bin/bash ' . $script . ' >> ' . $cmd['log'] . ' 2>&1 &');
-					} else {
-						if (!file_exists($cmd['log'])) {
-							touch($cmd['log']);
-						}
-						exec('echo "/bin/bash ' . $script . ' >> ' . $cmd['log'] . ' 2>&1" | ' . system::getCmdSudo() . ' at now');
-					}
-					sleep(1);
+					system::launchDependencyScript($plugin_id, '/bin/bash ' . $script, $cmd['log'], $launch);
 				} else {
 					log::add($plugin_id, 'error', __('Veuillez exécuter le script :', __FILE__) . ' /bin/bash ' . $script);
 				}
