@@ -604,8 +604,8 @@ class plugin {
 				}
 			} else if ($dependancy_info['state'] == 'in_progress' && $dependancy_info['duration'] > $plugin->getMaxDependancyInstallTime()
 				&& !system::hasPackageInstallProgress($plugin->getId()) && !is_file(self::getPluginPath($plugin->getId()) . '/plugin_info/packages.json')) {
-				if (isset($dependancy_info['progress_file']) && file_exists($dependancy_info['progress_file'])) {
-					shell_exec('rm ' . $dependancy_info['progress_file']);
+				if (isset($dependancy_info['progress_file']) && is_file($dependancy_info['progress_file'])) {
+					unlink($dependancy_info['progress_file']);
 				}
 				log::add($plugin->getId(), 'error', __('Attention : l\'installation des dépendances a dépassé le temps maximum autorisé :', __FILE__) . ' ' . $plugin->getMaxDependancyInstallTime() . 'min');
 			}
@@ -1120,6 +1120,10 @@ class plugin {
 		return null;
 	}
 
+	private function hasLegacyDependencyInfo(): bool {
+		return $this->getHasDependency() == 1 && method_exists($this->getId(), 'dependancy_info');
+	}
+
 	public function dependancy_info($_refresh = false) {
 		$plugin_id = $this->getId();
 		$running = system::hasPackageInstallProgress($plugin_id);
@@ -1148,12 +1152,13 @@ class plugin {
 					$return['state'] = $additional['state'] ?? 'ok';
 				}
 			}
-		} else {
-			if ($this->getHasDependency() != 1 || !method_exists($plugin_id, 'dependancy_info')) {
-				return array('state' => 'nok', 'log' => 'nok');
-			}
+		} elseif ($this->hasLegacyDependencyInfo()) {
 			$return = $plugin_id::dependancy_info();
 			$return['log'] ??= '';
+		} elseif ($running) {
+			$return = ['log' => ''];
+		} else {
+			return array('state' => 'nok', 'log' => 'nok');
 		}
 		if ($running) {
 			$return['state'] = 'in_progress';
@@ -1167,18 +1172,20 @@ class plugin {
 				}
 			}
 		}
+		$lastLaunch = config::byKey('lastDependancyInstallTime', $plugin_id);
 		if ($return['state'] == 'in_progress') {
-			if (config::byKey('lastDependancyInstallTime', $plugin_id) == '') {
-				config::save('lastDependancyInstallTime', date('Y-m-d H:i:s'), $plugin_id);
+			if ($lastLaunch == '') {
+				$lastLaunch = date('Y-m-d H:i:s');
+				config::save('lastDependancyInstallTime', $lastLaunch, $plugin_id);
 			}
-			$return['duration'] = round((strtotime('now') - strtotime(config::byKey('lastDependancyInstallTime', $plugin_id))) / 60);
+			$return['duration'] = intdiv(max(0, time() - strtotime($lastLaunch)), 60);
 		} else {
 			$return['duration'] = -1;
 		}
-		$return['last_launch'] = config::byKey('lastDependancyInstallTime', $this->getId(), __('Inconnue', __FILE__));
-		$return['auto'] = config::byKey('dependancyAutoMode', $this->getId(), 1);
+		$return['last_launch'] = $lastLaunch ?: __('Inconnue', __FILE__);
+		$return['auto'] = config::byKey('dependancyAutoMode', $plugin_id, 1);
 		if ($return['state'] == 'ok') {
-			cache::set('dependancy' . $this->getId(), $return);
+			cache::set('dependancy' . $plugin_id, $return);
 		}
 		return $return;
 	}
@@ -1190,8 +1197,7 @@ class plugin {
 	public function dependancy_install($_force = false, $_foreground  = false, ?bool $_forcePackages = null) {
 		$plugin_id = $this->getId();
 		if (!$_force && config::byKey('dontProtectTooFastLaunchDependancy', 'core', 0) == 0 && abs(strtotime('now') - strtotime(config::byKey('lastDependancyInstallTime', $plugin_id))) <= 60) {
-			$cache = cache::byKey('dependancy' . $this->getId());
-			$cache->remove();
+			cache::delete('dependancy' . $plugin_id);
 			throw new Exception(__('Vous devez attendre au moins 60 secondes entre deux lancements d\'installation de dépendances', __FILE__));
 		}
 		$dependancy_info = $this->dependancy_info(true);
@@ -1205,8 +1211,7 @@ class plugin {
 			$this->deamon_stop();
 			config::save('lastDependancyInstallTime', date('Y-m-d H:i:s'), $plugin_id);
 			system::checkAndInstall(json_decode(file_get_contents($packagesFile), true), true, $_foreground, $plugin_id, $_forcePackages, $launch);
-			$cache = cache::byKey('dependancy' . $this->getId());
-			$cache->remove();
+			cache::delete('dependancy' . $plugin_id);
 			return;
 		}
 		if ($this->getHasDependency() != 1 || !method_exists($plugin_id, 'dependancy_install')) {
@@ -1241,9 +1246,7 @@ class plugin {
 				log::add($plugin_id, 'error', __('Aucun script ne correspond à votre type de Linux :', __FILE__) . ' ' . $cmd['script'] . ' ' . __('avec #stype# :', __FILE__) . ' ' . system::get('type'));
 			}
 		}
-		$cache = cache::byKey('dependancy' . $this->getId());
-		$cache->remove();
-		return;
+		cache::delete('dependancy' . $plugin_id);
 	}
 
 	public function dependancy_changeAutoMode($_mode) {
@@ -1541,7 +1544,7 @@ class plugin {
 			return array('launchable_message' => '', 'launchable' => 'nok', 'state' => 'nok', 'log' => 'nok', 'auto' => 0);
 		}
 		$return = $plugin_id::deamon_info();
-		if ($this->getHasDependency() == 1 && method_exists($plugin_id, 'dependancy_info') && $return['launchable'] == 'ok') {
+		if ($return['launchable'] == 'ok' && ($this->hasLegacyDependencyInfo() || system::hasPackageInstallProgress($plugin_id))) {
 			$dependancy_info = $this->dependancy_info();
 			if ($dependancy_info['state'] != 'ok') {
 				$return['launchable'] = 'nok';

@@ -802,7 +802,7 @@ class system {
 		if ($pending === false) {
 			throw new RuntimeException('Impossible de préparer le lancement des dépendances.');
 		}
-		$run = 'rm -- ' . escapeshellarg($pending) . ' 2>/dev/null && exec ' . $_command . ' >> ' . escapeshellarg($_log) . ' 2>&1';
+		$run = 'exec >> ' . escapeshellarg($_log) . ' 2>&1 && rm -- ' . escapeshellarg($pending) . ' 2>/dev/null && exec ' . $_command;
 		// Le verrou reste dans flock et ne fuit pas dans les démons lancés par le plugin.
 		$command = 'flock -w 1 -o ' . escapeshellarg(self::packageLockPath($_plugin)) . ' /bin/bash -c ' . escapeshellarg($run);
 		if ($useAt) {

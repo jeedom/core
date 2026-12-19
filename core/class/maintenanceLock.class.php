@@ -65,7 +65,11 @@ final class maintenanceLock {
 	public static function start(string $action) {
 		// La sauvegarde préalable et le retour arrière sont inclus dans le même processus PHP.
 		if (is_resource(self::$update) && in_array($action, ['backup', 'restore'], true)) {
-			return fileLock::acquire(self::path($action), LOCK_EX | LOCK_NB);
+			// La mise à jour exclut déjà les autres lancements. Attendre les lectures d'état.
+			if (self::running($action)) {
+				throw new RuntimeException(self::BUSY, 409);
+			}
+			return fileLock::acquire(self::path($action));
 		}
 
 		$gate = self::reserve();
