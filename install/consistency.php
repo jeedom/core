@@ -511,6 +511,13 @@ try {
 		echo "OK\n";
 	}
 
+	// Un atd arrêté bloque en silence toutes les installations de dépendances.
+	if (is_dir('/run/systemd/system') && (file_exists('/lib/systemd/system/atd.service') || file_exists('/usr/lib/systemd/system/atd.service')) && !file_exists('/etc/systemd/system/atd.service.d/jeedom.conf')) {
+		echo "Add parameter for atd service...";
+		exec('sudo mkdir -p /etc/systemd/system/atd.service.d && printf "[Service]\nRestart=always\n" | sudo tee /etc/systemd/system/atd.service.d/jeedom.conf > /dev/null && sudo systemctl daemon-reload');
+		echo "OK\n";
+	}
+
 	if (file_exists(__DIR__ . '/../.htaccess_custom')) {
 		echo "Configure custom htaccess...";
 		shell_exec('sudo rm ' . __DIR__ . '/../.htaccess;sudo cp ' . __DIR__ . '/../.htaccess_custom ' . __DIR__ . '/../.htaccess');
@@ -544,8 +551,8 @@ try {
 	echo "OK\n";
 
 	echo "Check nodejs...";
-	echo shell_exec('sudo ' . __DIR__ . '/../resources/install_nodejs.sh');
-	echo "OK\n";
+	passthru('sudo bash ' . escapeshellarg(__DIR__ . '/../resources/install_nodejs.sh'), $nodeStatus);
+	echo ($nodeStatus === 0) ? "OK\n" : "***ERROR*** Node.js\n";
 
 	echo "Check apache security file...";
 	$apache_security = file_get_contents('/etc/apache2/conf-available/security.conf');
@@ -553,6 +560,14 @@ try {
 		echo "\nApache is configure in security mode and need update I will update file....";
 		echo shell_exec('sudo cp ' . __DIR__ . '/apache_security /etc/apache2/conf-available/security.conf;sudo a2enmod headers;echo "systemctl reload apache2" | sudo at now');
 		echo "OK\n";
+	}
+
+	// During an upgrade, the old Core may still be loaded in this PHP process.
+	if (config::byKey('market::username') !== ''
+		&& config::byKey('market::password') !== '' && empty(config::byKey('market::restSession'))
+		&& !message::byPluginLogicalId('market', 'restReconnection')) {
+		message::add('market', __('Après la mise à jour, reconnectez votre Jeedom au Market pour rétablir les mises à jour des plugins et les services Cloud.', __FILE__),
+			'<a href="index.php?v=d&p=administration#updatetab">' . __('Configuration > Mises à jour/Market', __FILE__) . '</a>', 'restReconnection');
 	}
 } catch (Exception $e) {
 	echo "\nError : ";
