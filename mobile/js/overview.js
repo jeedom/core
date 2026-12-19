@@ -43,7 +43,7 @@ function initOverview() {
               dataTitle = '{{Vue}}'
             }
             if (synthAction == 'synthToPlan') {
-              dataPage = 'index.php?v=d&p=plan&plan_id=' + _this.configuration.synthToPlan
+              dataPage = jeedomUtils.getPlanUrl(_this.configuration.synthToPlan)
               dataOption = ''
               dataTitle = '{{Design}}'
             }
