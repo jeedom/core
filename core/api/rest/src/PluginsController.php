@@ -495,6 +495,7 @@ final class PluginsController
         return ['state' => (string) ($info['state'] ?? 'nok'), 'auto' => !empty($info['auto']),
             'log' => self::validLog($info['log'] ?? null) ? $info['log'] : null,
             'progression' => isset($info['progression']) && is_numeric($info['progression']) ? (float) $info['progression'] : null,
+            'progressLabel' => is_string($info['progressLabel'] ?? null) ? $info['progressLabel'] : null,
             'duration' => isset($info['duration']) && is_numeric($info['duration']) ? (float) $info['duration'] : null,
             'lastLaunch' => isset($info['last_launch']) ? (string) $info['last_launch'] : null,
             'maxInstallMinutes' => max(1, (int) $plugin->getMaxDependancyInstallTime())];

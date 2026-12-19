@@ -63,7 +63,7 @@ nodeAptGet() {
     sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=0 "$@"
     return
   fi
-  sudo DEBIAN_FRONTEND=noninteractive /bin/bash "$aptHelper" "${JEEDOM_APT_BUDGET:-}" "$@"
+  sudo DEBIAN_FRONTEND=noninteractive JEEDOM_PACKAGE_PROGRESS="${JEEDOM_PACKAGE_PROGRESS:-}" /bin/bash "$aptHelper" "${JEEDOM_APT_BUDGET:-}" "$@"
   if [[ $? -eq 75 ]]; then
     exit 75
   fi

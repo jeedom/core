@@ -31,6 +31,7 @@ runInstallation() (
   fi
   exec 9<"$daily" || exit 1
   if ! flock -n 9; then
+    [[ -z ${JEEDOM_PACKAGE_PROGRESS:-} ]] || echo "0 apt-wait" > "$JEEDOM_PACKAGE_PROGRESS"
     echo "Attente du verrou quotidien APT..." >&2
     start=$(uptimeCs) || exit 1
     flock -w "$timeout" -E 75 9 || exit $?
@@ -46,17 +47,21 @@ runInstallation() (
   JEEDOM_APT_BUDGET="$budget" /bin/bash "$@" 9>&-
 )
 
-# En arrière-plan, le fichier de progression existe dès le début de l'attente.
-runBackground() (
-  script=$1
-  progress=$2
-  if [[ -n $progress ]]; then
-    trap 'rm -f -- "$script" "$progress"' EXIT
-    echo 0 > "$progress"
+# Les scripts générés ont un troisième argument, vide pour le Core.
+runPackage() (
+  local mode=$1 script=$2
+  export JEEDOM_PACKAGE_PROGRESS="$3"
+  if [[ -n $JEEDOM_PACKAGE_PROGRESS ]]; then
+    trap 'rm -f -- "$script" "$JEEDOM_PACKAGE_PROGRESS"' EXIT
+    echo "0 prepare" > "$JEEDOM_PACKAGE_PROGRESS"
+  elif [[ $mode == run-temporary || $# -ge 3 ]]; then
+    trap 'rm -f -- "$script"' EXIT
   fi
   runInstallation "$script"
   status=$?
-  if (( status == 75 )); then
+  if (( status == 0 )) && [[ -n $JEEDOM_PACKAGE_PROGRESS ]]; then
+    echo "100 finish" > "$JEEDOM_PACKAGE_PROGRESS"
+  elif (( status == 75 )) && [[ $mode == background ]]; then
     echo "APT occupé après 10 minutes d’attente cumulée. Relancez l’installation plus tard." >&2
   fi
   exit "$status"
@@ -67,7 +72,11 @@ lockHeld() {
 }
 
 waitForLock() {
-  local locks=$1 delay=1 now deadline
+  local locks=$1 delay=1 now deadline step
+  # Conserver le pourcentage et rétablir l'étape dès que le verrou est libre.
+  if [[ -n ${JEEDOM_PACKAGE_PROGRESS:-} ]] && read -r step < "$JEEDOM_PACKAGE_PROGRESS"; then
+    echo "${step%% *} apt-wait" > "$JEEDOM_PACKAGE_PROGRESS"
+  fi
   now=$(uptimeCs) || exit 75
   deadline=$((now + remainingCs))
   echo "Attente d'un verrou APT/dpkg. Il reste $(((remainingCs + 99) / 100)) s." >&2
@@ -81,6 +90,9 @@ waitForLock() {
     (( remainingCs > 0 )) || exit 75
     lockHeld "$locks" || break
   done
+  if [[ -n $step ]]; then
+    echo "$step" > "$JEEDOM_PACKAGE_PROGRESS"
+  fi
   if [[ -n $budget ]]; then
     echo "$remainingCs" > "$budget" || exit 75
   fi
@@ -109,16 +121,9 @@ runAptGet() {
 # en premier argument, car sudo filtre les variables d'environnement.
 case "$1" in
   busy)       lockHeld "$dpkgLocks|$archiveLock|$listLock|$daily"; exit $? ;;
-  run|run-temporary)
-    if [[ $1 == run-temporary ]]; then
-      trap 'rm -f -- "$1"' EXIT
-    fi
-    shift
-    # Le descripteur 3 appartient au lanceur, aucun démon ne doit en hériter.
-    runInstallation "$@" 3<&-
-    exit $?
-    ;;
-  background) shift; runBackground "$@"; exit $? ;;
+  # Le descripteur 3 appartient au lanceur, aucun démon ne doit en hériter.
+  run)        shift; runInstallation "$@" 3<&-; exit $? ;;
+  run-temporary|background) runPackage "$@" 3<&-; exit $? ;;
 esac
 
 budget=$1

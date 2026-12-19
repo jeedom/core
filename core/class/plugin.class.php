@@ -1101,6 +1101,25 @@ class plugin {
 		}
 	}
 
+	private static function dependencyProgressLabel(string $phase): ?string {
+		switch ($phase) {
+			case 'apt-wait': return __('Attente du verrou APT', __FILE__);
+			case 'repair': return __('Réparation des paquets système', __FILE__);
+			case 'prepare': return __('Préparation des dépendances', __FILE__);
+			case 'pre-install': return __('Exécution du script de préinstallation', __FILE__);
+			case 'apt': return __('Installation des paquets système', __FILE__);
+			case 'pip3': return __('Installation des dépendances Python', __FILE__);
+			case 'npm':
+			case 'yarn': return __('Installation des dépendances Node.js', __FILE__);
+			case 'composer': return __('Installation des dépendances PHP', __FILE__);
+			case 'plugin': return __('Installation des plugins requis', __FILE__);
+			case 'apache': return __('Redémarrage d’Apache', __FILE__);
+			case 'post-install': return __('Exécution du script de post-installation', __FILE__);
+			case 'finish': return __('Finalisation de l’installation', __FILE__);
+		}
+		return null;
+	}
+
 	public function dependancy_info($_refresh = false) {
 		$plugin_id = $this->getId();
 		$running = system::hasPackageInstallProgress($plugin_id);
@@ -1139,9 +1158,12 @@ class plugin {
 		if ($running) {
 			$return['state'] = 'in_progress';
 			if (isset($return['progress_file'])) {
-				$progression = trim((string) @file_get_contents($return['progress_file']));
-				if ($progression != '') {
-					$return['progression'] = $progression;
+				// Les anciens scripts fournissent uniquement la valeur numérique.
+				$progress = trim((string) @file_get_contents($return['progress_file']));
+				[$percent, $phase] = array_pad(explode(' ', $progress, 2), 2, '');
+				if (is_numeric($percent) && $percent >= 0 && $percent <= 100) {
+					$return['progression'] = $percent;
+					$return['progressLabel'] = self::dependencyProgressLabel($phase);
 				}
 			}
 		}

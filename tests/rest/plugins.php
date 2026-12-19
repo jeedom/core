@@ -107,7 +107,7 @@ defineRestOperationsFixture('plugin', <<<'PHP'
     public function getIssue() { return 'https://user:secret@example.org/'; }
     public function getFunctionality() { return ['cron' => ['exists' => 1, 'controlable' => 1], 'health' => ['exists' => 1, 'controlable' => 0]]; }
     public function getLogList() { return ['fixture', '../secret', '/etc/passwd']; }
-    public function dependancy_info() { return ['state' => self::$dependencyInstalls ? 'in_progress' : self::$dependencyState, 'log' => 'fixture_dep', 'auto' => config::byKey('dependancyAutoMode', $this->id, 1), 'progression' => 42, 'duration' => 2]; }
+    public function dependancy_info() { return ['state' => self::$dependencyInstalls ? 'in_progress' : self::$dependencyState, 'log' => 'fixture_dep', 'auto' => config::byKey('dependancyAutoMode', $this->id, 1), 'progression' => 42, 'progressLabel' => self::$dependencyInstalls ? 'Attente du verrou APT' : null, 'duration' => 2]; }
     public function dependancy_install($_force = false, $_foreground = false, ?bool $_forcePackages = null) {
         check($_force && $_forcePackages === false, 'REST retries must bypass only the plugin cooldown, without forcing package reinstallation');
         if (self::$dependencyInstalls) throw new RuntimeException('Déjà en cours', 409);
@@ -408,6 +408,8 @@ config::save('lastDependancyInstallTime', date('Y-m-d H:i:s', time() - 60), 'fix
 call('POST', '/plugins/fixture/dependencies/install', 202, (object) []);
 call('POST', '/plugins/fixture/dependencies/install', 202, (object) []);
 check(plugin::$dependencyInstalls === 1, 'Retrying during guided activation must not start dependencies twice');
+$progress = call('GET', '/plugins/fixture/dependencies');
+check($progress['progression'] == 42 && $progress['progressLabel'] === 'Attente du verrou APT' && $progress['duration'] == 2, 'APT wait must retain progress and elapsed time');
 $activation = call('PATCH', '/plugins/fixture', body: ['guidedActivation' => false]);
 check($activation['guidedActivationPending'] === false && config::byKey('active', 'fixture') === 1, 'Finishing guided activation must keep the plugin enabled');
 $conflict = call('PATCH', '/plugins/fixture', 409, ['isEnable' => true, 'guidedActivation' => true]);

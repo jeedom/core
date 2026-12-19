@@ -10570,6 +10570,11 @@ components:
           type:
           - number
           - 'null'
+        progressLabel:
+          type:
+          - string
+          - 'null'
+          description: Étape en cours ou attente du verrou APT pendant l’installation des dépendances.
         duration:
           type:
           - number

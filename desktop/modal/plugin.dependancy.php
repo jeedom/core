@@ -51,7 +51,10 @@ $dependancy_info = $plugin->dependancy_info();
               break;
             case 'in_progress':
               echo '<span class="label label-primary"><i class="fas fa-spinner fa-spin"></i> {{Installation en cours}}';
-              if (isset($dependancy_info['progression']) && $dependancy_info['progression'] !== '') {
+              if (!empty($dependancy_info['progressLabel'])) {
+                echo ' - ' . htmlspecialchars($dependancy_info['progressLabel'], ENT_QUOTES, 'UTF-8');
+              }
+              if (isset($dependancy_info['progression']) && is_numeric($dependancy_info['progression'])) {
                 echo ' - ' . $dependancy_info['progression'] . ' %';
               }
               if (isset($dependancy_info['duration']) && $dependancy_info['duration'] != -1) {
@@ -111,15 +114,13 @@ if (!jeeFrontEnd.md_pluginDependancy) {
             case 'in_progress':
               nok = true
               document.getElementById("div_plugin_dependancy").closest('.panel').removeClass('panel-success panel-danger').addClass('panel-info')
-              var html = '<span class="label label-primary"><i class="fas fa-spinner fa-spin"></i> {{Installation en cours}}'
-              if (isset(data.progression) && data.progression !== '') {
-                html += ' - ' + data.progression + ' %'
-              }
-              if (isset(data.duration) && data.duration != -1) {
-                html += ' - ' + data.duration + ' min'
-              }
-              html += '</span>'
-              document.querySelector('#div_plugin_dependancy .dependancyState').empty().insertAdjacentHTML('beforeend', html)
+              const status = document.createElement('span')
+              status.className = 'label label-primary'
+              status.innerHTML = '<i class="fas fa-spinner fa-spin"></i> {{Installation en cours}}'
+              if (data.progressLabel) status.append(' - ' + data.progressLabel)
+              if (isset(data.progression) && data.progression !== '') status.append(' - ' + data.progression + ' %')
+              if (isset(data.duration) && data.duration != -1) status.append(' - ' + data.duration + ' min')
+              document.querySelector('#div_plugin_dependancy .dependancyState').replaceChildren(status)
               break
             default:
               document.querySelector('#div_plugin_dependancy .dependancyState').empty().insertAdjacentHTML('beforeend', '<span class="label label-warning">' + data.state + '</span>')

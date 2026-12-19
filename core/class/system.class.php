@@ -590,29 +590,42 @@ class system {
 			return;
 		}
 
-		$steps = [self::checkInstallationLog($_plugin)];
+		// Une étape associe la commande à sa phase, sans exposer la commande à l'interface.
+		$steps = [];
+		$repair = self::checkInstallationLog($_plugin);
+		if ($repair !== '') {
+			$steps[] = ['repair', $repair];
+		}
 		if (!empty($before)) {
-			$steps[] = self::packageHook($before);
+			$steps[] = ['pre-install', self::packageHook($before)];
 		}
 		$prepared = [];
 		foreach ($toInstall as $info) {
 			$type = $info['type'];
 			if (!isset($prepared[$type])) {
-				$steps = array_merge($steps, self::packageSetupSteps($type, $_plugin));
+				foreach (self::packageSetupSteps($type, $_plugin) as $command) {
+					$steps[] = ['prepare', $command];
+				}
 				$prepared[$type] = true;
 			}
-			$steps[] = self::installPackage($type, $info['name'], $info['needVersion'], $_plugin);
+			$command = self::installPackage($type, $info['name'], $info['needVersion'], $_plugin);
+			if (!empty($command)) {
+				$steps[] = [$type, $command];
+			}
 		}
 		if (!empty($_packages['post-install']['restart_apache']) && !empty($toInstall)) {
-			$steps[] = 'sudo systemctl restart apache2';
+			$steps[] = ['apache', 'sudo systemctl restart apache2'];
 		}
 		if (!empty($after)) {
-			$steps[] = self::packageHook($after);
+			$steps[] = ['post-install', self::packageHook($after)];
 		}
 		if ($endPlugin != '') {
-			$steps[] = $endPlugin;
+			$steps[] = ['finish', $endPlugin];
 		}
 
+		if (!$steps) {
+			return;
+		}
 		$script = self::buildPackageScript($steps, $_plugin, $_foreground);
 		self::launchScriptPackage($_plugin, $_force, $script, $_foreground, $_launch);
 	}
@@ -657,23 +670,30 @@ class system {
 	}
 
 	private static function buildPackageScript(array $_steps, string $_plugin, bool $_foreground): string {
-		if ($_foreground) {
-			return implode("\n", $_steps) . "\n";
+		$script = '';
+		if (!$_foreground) {
+			$logName = $_plugin != '' ? $_plugin : 'packages';
+			if (class_exists('log') && log::getLogLevel($logName) <= 100) {
+				$script .= "set -x\n";
+			}
+			$script .= "echo '*******************Begin of package installation******************'\n";
 		}
-		$logName = $_plugin != '' ? $_plugin : 'packages';
-		$debug = class_exists('log') && log::getLogLevel($logName) <= 100;
-		$script = $debug ? "set -x\n" : '';
-		$progress = escapeshellarg(self::packageInstallProgressFile($_plugin));
-		array_unshift($_steps, "echo '*******************Begin of package installation******************'");
-		foreach ($_steps as $index => $step) {
-			$script .= $step . "\n";
-			$script .= 'echo ' . ($index + 1) . ' > ' . $progress . "\n";
+		// La phase en cours n'est pas encore terminée. Ne jamais annoncer 100 % avant la fin.
+		$total = count($_steps);
+		foreach ($_steps as $index => [$phase, $command]) {
+			if ($_plugin !== '') {
+				$script .= 'echo ' . escapeshellarg(intdiv($index * 100, $total) . ' ' . $phase) . ' > "$JEEDOM_PACKAGE_PROGRESS"' . "\n";
+			}
+			$script .= $command . "\n";
 		}
-		return $script . "echo '*******************End of package installation******************'\n";
+		if (!$_foreground) {
+			$script .= "echo '*******************End of package installation******************'\n";
+		}
+		return $script;
 	}
 
 	public static function getCmdAptWait(string $_action, array $_args = []): string {
-		$command = self::getCmdSudo() . '/bin/bash ' . escapeshellarg(self::APT_HELPER) . ' "${JEEDOM_APT_BUDGET:-}" ' . escapeshellarg($_action);
+		$command = self::getCmdSudo() . 'env JEEDOM_PACKAGE_PROGRESS="${JEEDOM_PACKAGE_PROGRESS:-}" /bin/bash ' . escapeshellarg(self::APT_HELPER) . ' "${JEEDOM_APT_BUDGET:-}" ' . escapeshellarg($_action);
 		foreach ($_args as $arg) {
 			$command .= ' ' . escapeshellarg($arg);
 		}
@@ -682,7 +702,7 @@ class system {
 	}
 
 	public static function packageInstallProgressFile(string $_plugin = ''): string {
-		return '/tmp/jeedom_install_in_progress' . ($_plugin !== '' ? '_' . $_plugin : '');
+		return $_plugin === '' ? '' : '/tmp/jeedom_install_in_progress_' . $_plugin;
 	}
 
 	private static function packageLockPath(string $_plugin): string {
@@ -729,12 +749,17 @@ class system {
 		// Sans contenu fourni, conserver le chemin utilisé par les anciens appelants.
 		$temporary = $_script !== '';
 		$script = $temporary ? self::writePackageScript($_script) : '/tmp/jeedom_fix_package';
+		$mode = $_foreground ? ($temporary ? 'run-temporary' : 'run') : 'background';
+		$command = ['/bin/bash', self::APT_HELPER, $mode, $script];
+		if ($temporary) {
+			$command[] = self::packageInstallProgressFile($_plugin);
+		}
 		try {
 			if ($_foreground) {
 				// Le lanceur APT conserve aussi le verrou si le processus PHP disparaît.
 				$lock = fileLock::acquire(self::packageLockPath($_plugin));
 				fclose($_launch);
-				$process = proc_open(['/bin/bash', self::APT_HELPER, $temporary ? 'run-temporary' : 'run', $script], [2 => ['redirect', 1], 3 => $lock], $pipes);
+				$process = proc_open($command, [2 => ['redirect', 1], 3 => $lock], $pipes);
 				if (!is_resource($process)) {
 					throw new RuntimeException('Impossible de démarrer l’installation des dépendances.', 503);
 				}
@@ -748,11 +773,7 @@ class system {
 				}
 				return;
 			}
-			$command = '/bin/bash ' . escapeshellarg(self::APT_HELPER) . ' background ' . escapeshellarg($script);
-			if ($temporary) {
-				$command .= ' ' . escapeshellarg(self::packageInstallProgressFile($_plugin));
-			}
-			self::launchDependencyScript($_plugin, $command, self::packageLog($_plugin, true), $_launch);
+			self::launchDependencyScript($_plugin, implode(' ', array_map('escapeshellarg', $command)), self::packageLog($_plugin, true), $_launch);
 			$temporary = false; // apt_wait.sh est maintenant responsable du nettoyage.
 		} finally {
 			if (isset($lock)) {
