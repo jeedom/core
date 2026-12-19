@@ -952,7 +952,7 @@ class jeedom {
 	}
 
 	private static function runBackupInBackground(string $_action, string $_backup = '') {
-		$lock = system::lockBackup();
+		$lock = backupOperation::lock();
 		try {
 			$command = system::getCmdSudo() . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
 			if ($_backup !== '') {
@@ -960,7 +960,7 @@ class jeedom {
 			}
 			$log = log::getPathToLog($_action);
 			log::clear($_action);
-			if ($_action === 'restore' && PHP_SAPI !== 'cli') {
+			if ($_action === 'restore' && function_exists('registerCookieOptions') && isConnect('admin')) {
 				// Only the initiating browser can read this log without access to the database.
 				$command .= ' restoreTracking=1';
 				$token = bin2hex(random_bytes(32));
@@ -968,10 +968,9 @@ class jeedom {
 				if (file_put_contents($log, '[RESTORE ' . hash('sha256', $token) . ' ' . $expires . "]\n") === false) {
 					throw new RuntimeException('Impossible d’initialiser le suivi de restauration.');
 				}
-				setcookie('jeedom_restore', $token, [
-					'expires' => $expires, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict',
-					'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
-				]);
+				$options = registerCookieOptions(0);
+				$options['secure'] = $options['secure'] || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+				setcookie('jeedom_restore', $token, $options);
 			}
 			// Reserve the log before launching. The script keeps the same lock until it finishes.
 			$descriptors = [
@@ -990,12 +989,7 @@ class jeedom {
 	}
 
 	private static function getBackupDir() {
-		if (substr(config::byKey('backup::path'), 0, 1) != '/') {
-			$backup_dir = __DIR__ . '/../../' . config::byKey('backup::path');
-		} else {
-			$backup_dir = config::byKey('backup::path');
-		}
-		return realpath($backup_dir);
+		return realpath(calculPath(config::byKey('backup::path')));
 	}
 
 	private static function isValidBackup(string $_backup): bool {

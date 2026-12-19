@@ -95,10 +95,12 @@ if (!jeeFrontEnd.backup) {
             retry()
             return
           }
-          var log = Array.isArray(data.result) ? data.result.reverse().join('\n') : ''
-          document.getElementById('pre_backupInfo').textContent = log
-          var failed = log.includes('[END ' + _log.toUpperCase() + ' ERROR]')
-          if (failed || log.includes('[END ' + _log.toUpperCase() + ' SUCCESS]')) {
+          var output = document.getElementById('pre_backupInfo')
+          if (!output) return
+          var lines = Array.isArray(data.result) ? data.result : []
+          output.textContent = lines.reverse().join('\n')
+          var failed = lines.includes('[END ' + _log.toUpperCase() + ' ERROR]')
+          if (failed || lines.includes('[END ' + _log.toUpperCase() + ' SUCCESS]')) {
             jeedomUtils.showAlert({
               message: failed ? '{{L\'opération a échoué}}' : '{{L\'opération est réussie}}',
               level: failed ? 'danger' : 'success'

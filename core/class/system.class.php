@@ -196,48 +196,6 @@ class system {
 		exec($cmd);
 	}
 
-	/**
-	 * Shared by backup and restore, before the database is available.
-	 * @return resource
-	 */
-	public static function lockBackup() {
-		$path = __DIR__ . '/../../log/.backup-operation.lock';
-		$lock = @fopen($path, 'ce') ?: @fopen($path, 're');
-		if (!$lock) {
-			throw new RuntimeException('Impossible d’ouvrir le verrou de sauvegarde.');
-		}
-		// A background script inherits the launcher's lock on stdin, also through sudo.
-		if (defined('STDIN') && is_resource(STDIN)) {
-			$input = fstat(STDIN);
-			$file = fstat($lock);
-			if ($input && $file && $input['dev'] === $file['dev'] && $input['ino'] === $file['ino']) {
-				fclose($lock);
-				$lock = STDIN;
-			}
-		}
-		if (!flock($lock, LOCK_EX | LOCK_NB)) {
-			fclose($lock);
-			throw new RuntimeException('Une sauvegarde ou une restauration est déjà en cours.', 409);
-		}
-		return $lock;
-	}
-
-	/** Arguments shared by mysql, mysqldump and mysqlcheck. */
-	public static function getMysqlClientOptions(array $_db): string {
-		$connection = [
-			'--user=' . escapeshellarg($_db['username']),
-			'--password=' . escapeshellarg($_db['password']),
-		];
-		if (isset($_db['unix_socket'])) {
-			$connection[] = '--socket=' . escapeshellarg($_db['unix_socket']);
-		} elseif ($_db['host'] !== 'localhost' || $_db['port'] != 3306) {
-			$connection[] = '--host=' . escapeshellarg($_db['host']);
-			$connection[] = '--port=' . (int) $_db['port'];
-		}
-		$connection[] = escapeshellarg($_db['dbname']);
-		return implode(' ', $connection);
-	}
-
 	public static function php(string $arguments, bool $_sudo = false) {
 		if ($_sudo) {
 			return exec(self::getCmdSudo() . ' php ' . $arguments);

@@ -20,9 +20,10 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
-require_once dirname(__DIR__) . '/core/class/system.class.php';
+require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
 
-$backupLock = system::lockBackup();
+$backupLock = backupOperation::lock();
+$backupDump = null;
 
 echo "[START RESTORE]\n";
 $starttime = strtotime('now');
@@ -39,28 +40,20 @@ try {
 	if ($hasConfig) {
 		require_once __DIR__ . '/../core/php/core.inc.php';
 	} else {
+		require_once __DIR__ . '/../core/php/utils.inc.php';
+		require_once __DIR__ . '/../core/class/system.class.php';
 		echo "Missing config table, restoring without loading Jeedom.\n";
 	}
 	echo "***************Begin Jeedom restore " . date('Y-m-d H:i:s') . "***************\n";
 
 	$backupPath = $hasConfig ? config::byKey('backup::path') : 'backup';
-	if (isset($BACKUP_FILE)) {
-		$_GET['backup'] = $BACKUP_FILE;
+	$backup = $BACKUP_FILE ?? $_GET['backup'] ?? '';
+	if ($backup === '') {
+		$directory = calculPath($backupPath);
+		$files = ls($directory, '*.tar.gz', false, ['files', 'quiet', 'datetime_asc']);
+		$backup = $directory . '/' . ($files[0] ?? '');
 	}
-	if (!isset($_GET['backup']) || $_GET['backup'] == '') {
-		$backup_dir = substr($backupPath, 0, 1) == '/' ? $backupPath : __DIR__ . '/../' . $backupPath;
-		$backup = '';
-		foreach (glob($backup_dir . '/*.tar.gz') ?: [] as $file) {
-			if (is_file($file) && ($backup === '' || filemtime($file) > filemtime($backup))) {
-				$backup = $file;
-			}
-		}
-	} else {
-		$backup = $_GET['backup'];
-	}
-	if (substr($backup, 0, 1) != '/') {
-		$backup = __DIR__ . '/../' . $backup;
-	}
+	$backup = calculPath($backup);
 	if (!is_file($backup) || !is_readable($backup)) {
 		throw new Exception('Backup not found: ' . $backup);
 	}
@@ -74,20 +67,17 @@ try {
 			echo '***ERROR*** ' . $e->getMessage() . "\n";
 		}
 		echo "Checking rights...";
-		jeedom::cleanFileSystemRight();
-		echo "OK\n";
+		try {
+			jeedom::cleanFileSystemRight();
+			echo "OK\n";
+		} catch (Exception $e) {
+			echo '***ERROR*** ' . $e->getMessage() . "\n";
+		}
 	}
 
 	$jeedom_dir = realpath(__DIR__ . '/../');
 
 	echo "Restore from file : " . $backup . "\n";
-
-	echo "Backup database access configuration...";
-
-	if (!copy(__DIR__ . '/../core/config/common.config.php', '/tmp/common.config.php')) {
-		throw new RuntimeException('Cannot copy the database configuration.');
-	}
-	echo "OK\n";
 
 	if ($hasConfig) {
 		$restart = true;
@@ -99,11 +89,7 @@ try {
 		}
 	}
 
-	// Do not mistake a dump left by an earlier backup for the one in the archive.
-	$dump = $jeedom_dir . '/DB_backup.sql';
-	if (file_exists($dump) && !unlink($dump)) {
-		throw new RuntimeException('Cannot remove the previous DB_backup.sql.');
-	}
+	$backupDump = backupOperation::prepareDump();
 	echo "Unpacking backup...";
 	$excludes = array(
 		'tmp',
@@ -127,7 +113,7 @@ try {
 	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
 	$deferred = [
 		'index.php', 'restoring.php', 'install/backup.php', 'install/restore.php',
-		'core/class/system.class.php', 'core/class/jeedom.class.php',
+		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
 	];
 	foreach ($deferred as $file) {
 		$pending = $prefix . basename($file);
@@ -138,15 +124,15 @@ try {
 	if ($rc !== 0) {
 		throw new RuntimeException('Unable to unpack the backup (exit code ' . $rc . ').');
 	}
-	if (!is_file($dump) || is_link($dump) || !is_readable($dump)) {
+	if (!is_file($backupDump) || is_link($backupDump) || !is_readable($backupDump)) {
 		throw new RuntimeException('Missing or empty DB_backup.sql.');
 	}
-	system("sed -i '1{/999999.*sandbox/d}' " . escapeshellarg($dump), $rc);
+	system("sed -i '1{/999999.*sandbox/d}' " . escapeshellarg($backupDump), $rc);
 	if ($rc !== 0) {
 		throw new RuntimeException('Unable to prepare DB_backup.sql (exit code ' . $rc . ').');
 	}
-	clearstatcache(true, $dump);
-	if (!filesize($dump)) {
+	clearstatcache(true, $backupDump);
+	if (!filesize($backupDump)) {
 		throw new RuntimeException('Missing or empty DB_backup.sql.');
 	}
 	if (!exec('command -v mysql')) {
@@ -154,15 +140,15 @@ try {
 	}
 	echo "OK\n";
 
-	if (exec('which composer | wc -l') == 0) {
+	if (!exec('command -v composer')) {
 		echo "\nNeed to install composer...";
-		echo shell_exec(system::getCmdSudo() . ' ' . __DIR__ . '/../resources/install_composer.sh');
+		echo shell_exec(system::getCmdSudo() . escapeshellarg($jeedom_dir . '/resources/install_composer.sh'));
 		echo "OK\n";
 	}
 	echo "Update composer file...\n";
-	if (exec('which composer | wc -l') > 0) {
+	if (exec('command -v composer')) {
 		shell_exec('export COMPOSER_HOME="/tmp/composer";export COMPOSER_ALLOW_SUPERUSER=1;' . system::getCmdSudo() . ' composer self-update > /dev/null 2>&1');
-		shell_exec('cd ' . __DIR__ . '/../;export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . system::getCmdSudo() . ' composer update --no-interaction --no-plugins --no-scripts --no-ansi --no-dev --no-progress --optimize-autoloader --with-all-dependencies --no-cache > /dev/null 2>&1');
+		shell_exec('cd ' . escapeshellarg($jeedom_dir) . ' || exit 1;export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . system::getCmdSudo() . ' composer update --no-interaction --no-plugins --no-scripts --no-ansi --no-dev --no-progress --optimize-autoloader --with-all-dependencies --no-cache > /dev/null 2>&1');
 		shell_exec(system::getCmdSudo() . ' rm /tmp/composer 2>/dev/null');
 		if ($hasConfig) {
 			jeedom::cleanFileSystemRight();
@@ -189,18 +175,12 @@ try {
 	}
 
 	echo "Restoring database from backup...";
-	system('mysql ' . system::getMysqlClientOptions($CONFIG['db']) . ' < ' . escapeshellarg($dump), $rc);
+	system('mysql ' . backupOperation::getMysqlClientOptions($CONFIG['db']) . ' < ' . escapeshellarg($backupDump), $rc);
 	if ($rc !== 0) {
 		throw new RuntimeException('Unable to import the database (exit code ' . $rc . ').');
 	}
 	DB::Prepare('SELECT 1 FROM config LIMIT 1', array());
 	echo "OK\n";
-
-	if (!file_exists(__DIR__ . '/../core/config/common.config.php')) {
-		echo "Restoring database configuration file...";
-		copy('/tmp/common.config.php', __DIR__ . '/../core/config/common.config.php');
-		echo "OK\n";
-	}
 
 	if (!$hasConfig) {
 		require_once __DIR__ . '/../core/php/core.inc.php';
@@ -280,6 +260,5 @@ try {
 			unlink($pending);
 		}
 	}
-	flock($backupLock, LOCK_UN);
-	fclose($backupLock);
+	backupOperation::finish($backupLock, $backupDump);
 }

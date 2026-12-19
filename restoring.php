@@ -14,18 +14,23 @@ if (is_string($token) && $token !== '' && ($handle = @fopen(__DIR__ . '/log/rest
     fclose($handle);
 }
 
+if ($restoreLog !== null && time() - $stat['mtime'] > 10) {
+    // An interrupted process may never write its final marker.
+    require_once __DIR__ . '/core/class/system.class.php';
+    if (!system::ps('install/restore.php', 'sudo')) {
+        if (time() - $stat['mtime'] > 300) {
+            $restoreLog = null;
+        } elseif (!preg_match('/^\[END RESTORE (SUCCESS|ERROR)\]$/m', $restoreLog)) {
+            $restoreLog .= "\n[END RESTORE ERROR]\n";
+        }
+    }
+}
+
 if (isset($_GET['status'])) {
     header('Content-Type: application/json');
     if ($restoreLog === null) {
         http_response_code(403);
         exit;
-    }
-    // An interrupted process may never write its final marker.
-    if (strpos($restoreLog, '[END RESTORE ') === false && time() - $stat['mtime'] > 10) {
-        require_once __DIR__ . '/core/class/system.class.php';
-        if (!system::ps('install/restore.php', 'sudo')) {
-            $restoreLog .= "\n[END RESTORE ERROR]\n";
-        }
     }
     echo json_encode(['state' => 'ok', 'result' => array_reverse(explode("\n", $restoreLog))], JSON_INVALID_UTF8_SUBSTITUTE);
     exit;

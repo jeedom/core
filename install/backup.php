@@ -20,9 +20,10 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
-require_once dirname(__DIR__) . '/core/class/system.class.php';
+require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
 
-$backupLock = system::lockBackup();
+$backupLock = backupOperation::lock();
+$backupDump = null;
 
 echo "[START BACKUP]\n";
 $starttime = strtotime('now');
@@ -80,7 +81,7 @@ try {
 		}
 	}
 
-	$str_db_connexion = system::getMysqlClientOptions($CONFIG['db']);
+	$str_db_connexion = backupOperation::getMysqlClientOptions($CONFIG['db']);
 	$tables = DB::Prepare("SHOW TABLES", array(), DB::FETCH_TYPE_ALL);
 	foreach ($tables as $table) {
 		$table = array_values($table)[0];
@@ -97,22 +98,13 @@ try {
 	}
 
 	echo 'Backing up database...';
-	if (file_exists($jeedom_dir . "/DB_backup.sql")) {
-		unlink($jeedom_dir . "/DB_backup.sql");
-		if (file_exists($jeedom_dir . "/DB_backup.sql")) {
-			system("sudo rm " . $jeedom_dir . "/DB_backup.sql");
-		}
-	}
-	if (file_exists($jeedom_dir . "/DB_backup.sql")) {
-		throw new Exception('can\'t delete database backup. Check rights');
-	}
-	system('mysqldump ' . $str_db_connexion . ' > ' . escapeshellarg($jeedom_dir . '/DB_backup.sql'), $rc);
-
+	$backupDump = backupOperation::prepareDump();
+	system('mysqldump ' . $str_db_connexion . ' > ' . escapeshellarg($backupDump), $rc);
 	if ($rc != 0) {
 		throw new Exception('Backing up database failed. Check mysqldump installation. Code: ' . $rc);
 	}
-	if (filemtime($jeedom_dir . "/DB_backup.sql") < (strtotime('now') - 1200)) {
-		throw new Exception('Backing up database failed. Backup file too old, check rights.');
+	if (!filesize($backupDump) || filemtime($backupDump) < (strtotime('now') - 1200)) {
+		throw new Exception('Backing up database failed. Backup file empty or too old, check rights.');
 	}
 	echo "OK" . "\n";
 
@@ -175,10 +167,14 @@ try {
 
 	$exclude = '';
 	foreach ($excludes as $folder) {
-		$exclude .= ' --exclude="' . $folder . '"';
+		$exclude .= ' --exclude=' . escapeshellarg($folder);
 	}
 	$backup_fullname = "{$backup_dir}/{$backup_name}";
-	system('cd ' . $jeedom_dir . ';tar cfz "' . $backup_fullname . '" ' . $exclude . ' . > /dev/null');
+	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar cfz ' . escapeshellarg($backup_fullname) . $exclude . ' . > /dev/null', $rc);
+	// GNU tar returns 1 for files changed during the backup and 2 for a fatal error.
+	if ($rc > 1) {
+		throw new RuntimeException('Unable to create the backup (exit code ' . $rc . ').');
+	}
 	echo "OK" . "\n";
 
 	if (!file_exists($backup_fullname)) {
@@ -186,7 +182,7 @@ try {
 	}
 
 	echo 'Cleaning old backup...';
-	shell_exec('find "' . $backup_dir . '" -name "*.gz" -mtime +' . config::byKey('backup::keepDays') . ' -delete');
+	shell_exec('find ' . escapeshellarg($backup_dir) . ' -name "*.gz" -mtime ' . escapeshellarg('+' . config::byKey('backup::keepDays')) . ' -delete');
 	echo "OK" . "\n";
 
 	global $NO_CLOUD_BACKUP;
@@ -267,14 +263,12 @@ try {
 	echo "Backup operation duration: " . (strtotime('now') - $starttime) . "s\n";
 	echo "***************Jeedom backup end***************\n";
 	echo "[END BACKUP SUCCESS]\n";
-} catch (Exception $e) {
-	echo 'Error during backup: ' . br2nl($e->getMessage());
-	echo 'Details : ' . print_r($e->getTrace(), true);
+} catch (Throwable $e) {
+	echo 'Error during backup: ' . $e->getMessage() . "\n";
 	echo "[END BACKUP ERROR]\n";
 	throw $e;
 } finally {
-	flock($backupLock, LOCK_UN);
-	fclose($backupLock);
+	backupOperation::finish($backupLock, $backupDump);
 }
 
 function updateOlderFile(array &$older, string $filePath) {
