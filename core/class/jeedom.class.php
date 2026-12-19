@@ -634,6 +634,9 @@ class jeedom {
 			'key' => 'database::size'
 		);
 
+		if (jeehost::isDetected()) {
+			$return = array_merge($return, jeehost::syncHealth());
+		}
 		return $return;
 	}
 
@@ -1451,14 +1454,14 @@ class jeedom {
 			log::add('starting', 'debug', __('Démarrage de jeedom fini avec succès', __FILE__));
 		}
 		self::isDateOk();
-	}
-
-	public static function cronDaily() {
 		try {
-			jeehost::checkUnattendedUpgrades();
+			jeehost::sync();
 		} catch (\Throwable $e) {
 			log::add('jeedom', 'error', log::exception($e));
 		}
+	}
+
+	public static function cronDaily() {
 		try {
 			scenario::cleanTable();
 			scenario::consystencyCheck();

@@ -16,7 +16,7 @@ final class EventsController
     /** Types exposés : ceux émis par le core, plus `resync` propre à l'API. */
     public const TYPES = [
         'cmd::update', 'eqLogic::update', 'scenario::update', 'jeeObject::summary::update',
-        'message::refreshMessageNumber', 'update::refreshUpdateNumber', 'notify',
+        'message::refreshMessageNumber', 'update::refreshUpdateNumber', 'jeehost::update', 'notify',
         'jeedom::alert', 'jeedom::alertPopup', 'jeedom::gotoplan', 'jeedom::coloredIcons',
         'checkThemechange', 'changeTheme', 'resync',
     ];

@@ -70,13 +70,305 @@ class jeehost {
 			} else {
 				$show = $field === 'active' ? !$status[$field] : $status[$field];
 			}
-			$exists = !empty(message::byPluginLogicalId('core', $id));
-			if ($show && !$exists) {
-				message::add('core', $text, '', $id, true, null, true, 'warning');
-			} elseif (!$show && $exists) {
-				message::removeAll('core', $id);
+			self::warning($id, $show, $text);
+		}
+	}
+
+	private const SYNC_CACHE = 'jeehost::sync';
+	private const TRIGGERS = [
+		'power.changed' => 'jeehost_power', 'battery.changed' => 'jeehost_battery',
+		'internet.changed' => 'jeehost_internet', 'cellular.changed' => 'jeehost_cellular',
+		'service.changed' => 'jeehost_service', 'container.changed' => 'jeehost_container',
+		'container.restarted' => 'jeehost_container', 'task.finished' => 'jeehost_task',
+		'apt.completed' => 'jeehost_apt', 'availability.changed' => 'jeehost_availability',
+	];
+
+	/** Une seule lecture locale par minute. Les écrans et les scénarios ne consultent que le cache. */
+	public static function sync(): void {
+		if (!self::isDetected()) {
+			return;
+		}
+		$old = cache::byKey(self::SYNC_CACHE)->getValue([]);
+		if (($old['retry'] ?? 0) > time()) {
+			return;
+		}
+		$cursor = $old['revision'] ?? 0;
+		try {
+			[$code, $body] = self::requestResponse('/sync' . ($cursor ? '?since=' . $cursor : ''), null, 2);
+		} catch (Exception $e) {
+			$code = 0;
+		}
+		$failures = $old['failures'] ?? 0;
+		$offline = $failures >= 3;
+		$next = $old;
+		$failed = false;
+		$events = [];
+		$changes = [];
+		if ($code === 404) {
+			// Ancien Jeehost. Rechercher la nouvelle API chaque heure, conserver le contrôle APT quotidien.
+			$next = ['retry' => time() + 3600, 'legacy' => $old['legacy'] ?? 0];
+			if ($next['legacy'] <= time()) {
+				self::checkUnattendedUpgrades();
+				$next['legacy'] = time() + 86400;
+			}
+			if (!isset($old['legacy'])) {
+				$changes[] = 'availability';
+			}
+		} elseif ($code === 204 && $cursor) {
+			if (!$failures) {
+				return;
+			}
+		} elseif ($code === 200 && self::validSnapshot($body, $cursor)) {
+			$states = (array) $body->states;
+			foreach (['apt', 'services', 'containers'] as $name) {
+				if (isset($states[$name])) {
+					$states[$name] = (array) $states[$name];
+				}
+			}
+			$alerts = [];
+			foreach ($body->alerts as $alert) {
+				$alerts[$alert->id][] = $alert->key ?? '';
+			}
+			$next = ['revision' => $body->revision, 'states' => $states, 'alerts' => $alerts];
+			if ($body->reset) {
+				$changes[] = 'reset';
+			} else {
+				foreach ($body->events as $entry) {
+					if (isset(self::TRIGGERS[$entry->type]) && $entry->type !== 'availability.changed') {
+						$events[] = (array) $entry;
+					}
+				}
+			}
+			foreach (['apt', 'services', 'containers', 'internet', 'cellular', 'uplink'] as $name) {
+				if (($states[$name] ?? null) !== ($old['states'][$name] ?? null)) {
+					$changes[] = $name;
+				}
+			}
+			if ($alerts !== ($old['alerts'] ?? null) || $body->reset || array_diff_key($states, $old['states'] ?? [])) {
+				self::syncAlerts($states, $alerts);
+			}
+			$changes[] = 'health';
+		} else {
+			if ($offline) {
+				return;
+			}
+			$next['failures'] = ++$failures;
+			$failed = true;
+			if ($failures < 3) {
+				cache::set(self::SYNC_CACHE, $next);
+				return;
 			}
 		}
+
+		if (!$failed) {
+			unset($next['failures']);
+		}
+		if ($failed !== $offline || (!isset($old['revision']) && !isset($old['legacy']))) {
+			self::warning('jeehostUnavailable', $failed, __('La synchronisation avec Jeehost a échoué trois fois de suite.', __FILE__));
+			$changes[] = 'availability';
+			if ($failed !== $offline) {
+				$events[] = ['type' => 'availability.changed', 'at' => time(), 'value' => $failed ? 'offline' : 'online', 'previous' => $failed ? 'online' : 'offline'];
+			}
+		}
+		// Avancer le curseur avant de lancer les scénarios, même si l’un d’eux échoue.
+		$next['history'] = array_slice(array_merge($old['history'] ?? [], $events), -20);
+		cache::set(self::SYNC_CACHE, $next);
+		if ($events) {
+			$changes[] = 'events';
+		}
+		if ($changes) {
+			event::add('jeehost::update', ['changes' => array_values(array_unique($changes))]);
+		}
+		foreach ($events as $entry) {
+			try {
+				jeedom::event(self::TRIGGERS[$entry['type']], false, [
+					'trigger_value' => $entry['value'], 'jeehost_id' => $entry['key'] ?? '',
+					'jeehost_previous' => $entry['previous'] ?? '', 'jeehost_event' => $entry['type'],
+					'jeehost_time' => $entry['at'], 'jeehost_task_id' => $entry['task'] ?? '',
+				]);
+			} catch (Throwable $e) {
+				log::add('jeehost', 'error', log::exception($e));
+			}
+		}
+	}
+
+	/** Une réponse partielle ou incohérente ne peut ni lever une alerte ni déclencher un scénario. */
+	private static function validSnapshot($data, int $cursor): bool {
+		if (!is_int($data->revision ?? null) || $data->revision < 1 || !is_bool($data->reset ?? null)
+			|| !is_object($data->states ?? null) || !is_array($data->alerts ?? null) || !is_array($data->events ?? null)
+			|| ($data->reset ? !empty($data->events) : (!$cursor || $data->revision <= $cursor)) || count($data->events) > 128) {
+			return false;
+		}
+		$valid = static fn($s) => is_string($s) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/D', $s);
+		$s = $data->states;
+		foreach (['cpu', 'memory', 'disk', 'battery', 'temperature'] as $key) {
+			if (property_exists($s, $key) && (!is_int($s->$key) || $s->$key < ($key === 'temperature' ? -40 : 0) || $s->$key > ($key === 'temperature' ? 150 : 100))) {
+				return false;
+			}
+		}
+		foreach (['power', 'internet', 'cellular', 'uplink'] as $key) {
+			if (property_exists($s, $key) && !($key === 'uplink' && $s->$key === '') && !$valid($s->$key)) {
+				return false;
+			}
+		}
+		foreach (['services', 'containers'] as $key) {
+			if (!property_exists($s, $key)) {
+				continue;
+			}
+			if (!is_object($s->$key)) {
+				return false;
+			}
+			foreach ($s->$key as $name => $state) {
+				if (!$valid((string) $name) || !$valid($state)) {
+					return false;
+				}
+			}
+		}
+		foreach (['reboot', 'restart_recommended'] as $key) {
+			if (property_exists($s, $key) && !is_bool($s->$key)) {
+				return false;
+			}
+		}
+		if ((isset($s->power) && !in_array($s->power, ['mains', 'battery'], true))
+			|| (isset($s->internet) && !in_array($s->internet, ['online', 'offline', 'disabled'], true))) {
+			return false;
+		}
+		if (property_exists($s, 'apt') && (!is_bool($s->apt->enabled ?? null) || !is_bool($s->apt->active ?? null)
+			|| !is_bool($s->apt->lists_overdue ?? null) || !is_bool($s->apt->run_overdue ?? null)
+			|| !in_array($s->apt->frequency ?? null, ['daily', 'weekly', 'monthly'], true))) {
+			return false;
+		}
+		foreach ($data->alerts as $entry) {
+			if (!$valid($entry->id ?? null) || !$valid($entry->level ?? null) || (isset($entry->key) && !$valid($entry->key))) {
+				return false;
+			}
+		}
+		foreach (['apt.lists.overdue' => $s->apt->lists_overdue ?? false, 'apt.upgrade.overdue' => $s->apt->run_overdue ?? false,
+			'apt.inactive' => !($s->apt->active ?? true)] as $id => $flag) {
+			if ((($s->apt->enabled ?? false) && $flag) !== in_array($id, array_column($data->alerts, 'id'), true)) {
+				return false;
+			}
+		}
+		foreach ($data->events as $entry) {
+			if (!is_int($entry->id ?? null) || $entry->id <= $cursor || $entry->id > $data->revision
+				|| !is_int($entry->at ?? null) || !$valid($entry->type ?? null) || !$valid($entry->value ?? null)) {
+				return false;
+			}
+			foreach (['key', 'previous', 'task'] as $key) {
+				if (property_exists($entry, $key) && !$valid($entry->$key)) {
+					return false;
+				}
+			}
+			$cursor = $entry->id;
+		}
+		return true;
+	}
+
+	private static function warning(string $id, bool $show, string $text): void {
+		$exists = !empty(message::byPluginLogicalId('core', $id));
+		if ($show && !$exists) {
+			message::add('core', $text, '', $id, true, null, true, 'warning');
+		} elseif (!$show && $exists) {
+			message::removeAll('core', $id);
+		}
+	}
+
+	private static function syncAlerts(array $states, array $alerts): void {
+		if (isset($states['apt'])) {
+			self::syncUnattendedAlerts([
+				'enabled' => $states['apt']['enabled'], 'active' => !isset($alerts['apt.inactive']),
+				'lists_overdue' => isset($alerts['apt.lists.overdue']), 'run_overdue' => isset($alerts['apt.upgrade.overdue']),
+			]);
+		}
+		if (isset($states['reboot'])) {
+			self::syncUnattendedAlerts(['enabled' => true, 'reboot_required' => isset($alerts['reboot.required'])]);
+		}
+		if (isset($states['restart_recommended'])) {
+			self::warning('jeehostRestart', isset($alerts['restart.recommended']), __('Jeehost recommande un redémarrage de la box pour actualiser les services.', __FILE__));
+		}
+		if (isset($states['disk'])) {
+			self::warning('jeehostDisk', isset($alerts['disk.full']), __('Le disque de Jeehost est occupé à au moins 90 %.', __FILE__));
+		}
+		if (isset($states['services'])) {
+			self::warning('jeehostService', isset($alerts['service.error']), __('Un service Jeehost est en erreur. Consultez la page Santé pour identifier le service.', __FILE__));
+		}
+	}
+
+	/** Lecture pour les plugins et les expressions de scénario, sans requête vers l’hôte. */
+	public static function state(string $key, $default = '') {
+		$sync = cache::byKey(self::SYNC_CACHE)->getValue([]);
+		if (!$sync || !self::isDetected()) {
+			return $default;
+		}
+		if ($key === 'availability') {
+			return ($sync['failures'] ?? 0) >= 3 ? 'offline' : (isset($sync['revision']) ? 'online' : $default);
+		}
+		if (($sync['failures'] ?? 0) >= 3) {
+			return $default;
+		}
+		$states = $sync['states'] ?? [];
+		$path = explode('.', $key, 2);
+		if (count($path) === 2 && in_array($path[0], ['services', 'containers', 'apt'], true)) {
+			$value = $states[$path[0]][$path[1]] ?? null;
+		} elseif (in_array($key, ['cpu', 'memory', 'disk', 'temperature', 'battery', 'power', 'internet', 'cellular', 'uplink', 'reboot', 'restart_recommended'], true)) {
+			$value = $states[$key] ?? null;
+		} else {
+			return $default;
+		}
+		return is_bool($value) ? (int) $value : (is_scalar($value) ? $value : $default);
+	}
+
+	public static function syncHealth(): array {
+		$sync = cache::byKey(self::SYNC_CACHE)->getValue([]);
+		$states = $sync['states'] ?? [];
+		$alerts = $sync['alerts'] ?? [];
+		$checks = [];
+		$add = static function ($key, $name, $result, $state = true, $comment = '') use (&$checks) {
+			$checks[] = ['key' => 'jeehost::' . $key, 'name' => $name, 'state' => $state, 'result' => $result, 'comment' => $comment];
+		};
+		$offline = ($sync['failures'] ?? 0) >= 3;
+		$status = isset($sync['revision']) ? __('Connecté', __FILE__) : (isset($sync['legacy']) ? __('Mise à jour de Jeehost disponible pour la synchronisation', __FILE__) : __('En attente', __FILE__));
+		$add('availability', __('Synchronisation Jeehost', __FILE__), $offline ? __('Injoignable', __FILE__) : $status, !$offline);
+		if ($offline) {
+			return $checks;
+		}
+		foreach (['cpu' => __('Processeur', __FILE__), 'memory' => __('Mémoire utilisée', __FILE__), 'disk' => __('Disque utilisé', __FILE__),
+			'temperature' => __('Température du processeur', __FILE__), 'battery' => __('Batterie', __FILE__)] as $key => $label) {
+			if (isset($states[$key])) {
+				$add($key, $label, $states[$key] . ($key === 'temperature' ? ' °C' : ' %'), $key === 'disk' && isset($alerts['disk.full']) ? 2 : true);
+			}
+		}
+		if (isset($states['power'])) {
+			$add('power', __('Alimentation', __FILE__), $states['power'] === 'battery' ? __('Sur batterie', __FILE__) : __('Secteur', __FILE__), $states['power'] === 'battery' ? 2 : true);
+		}
+		if (isset($states['internet'])) {
+			$labels = ['online' => __('Connecté', __FILE__), 'offline' => __('Hors ligne', __FILE__), 'disabled' => __('Contrôle désactivé', __FILE__)];
+			$add('internet', __('Internet Ethernet / Wi-Fi', __FILE__), $labels[$states['internet']] ?? $states['internet'], $states['internet'] === 'offline' ? 2 : true, $states['uplink'] ?? '');
+		}
+		if (isset($states['cellular'])) {
+			$labels = ['fallback' => __('Secours actif', __FILE__), 'standby' => __('En veille', __FILE__), 'error' => __('Erreur', __FILE__), 'locked' => __('Verrouillé', __FILE__)];
+			$add('cellular', __('Connexion mobile', __FILE__), $labels[$states['cellular']] ?? $states['cellular'], in_array($states['cellular'], ['error', 'locked'], true) ? 2 : true);
+		}
+		if (isset($states['apt'])) {
+			$frequency = ['daily' => __('Quotidienne', __FILE__), 'weekly' => __('Hebdomadaire', __FILE__), 'monthly' => __('Mensuelle', __FILE__)];
+			$issue = isset($alerts['apt.inactive']) || isset($alerts['apt.lists.overdue']) || isset($alerts['apt.upgrade.overdue']);
+			$add('apt', __('Mises à jour de sécurité Debian', __FILE__), $states['apt']['enabled'] ? $frequency[$states['apt']['frequency']] : __('Désactivées', __FILE__), $issue ? 2 : true,
+				$issue ? __('Vérifiez la planification et les dernières exécutions.', __FILE__) : '');
+		}
+		if (isset($alerts['reboot.required']) || isset($alerts['restart.recommended'])) {
+			$add('reboot', __('Redémarrage complet de la box', __FILE__), isset($alerts['reboot.required']) ? __('Nécessaire', __FILE__) : __('Recommandé', __FILE__), 2);
+		}
+		foreach (['services' => __('Service', __FILE__), 'containers' => __('Conteneur', __FILE__)] as $group => $label) {
+			foreach ($states[$group] ?? [] as $id => $value) {
+				$problem = in_array($value, ['dead', 'error', 'conflict', 'missing', 'restarting', 'partial'], true);
+				$add($group . '::' . $id, $label . ' ' . $id, $value === 'running' ? __('En marche', __FILE__) : $value, $problem ? 2 : true);
+			}
+		}
+		return $checks;
+	}
+
+	public static function syncHistory(): array {
+		return array_reverse(cache::byKey(self::SYNC_CACHE)->getValue([])['history'] ?? []);
 	}
 
 	public static function getHardwareName(): string {

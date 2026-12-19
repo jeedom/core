@@ -825,7 +825,7 @@ class scenario {
 			$trigger = trim($trigger);
 			$trigger = str_replace(array('#variable(', ')#'), array('variable(', ')'), $trigger);
 			$trigger = str_replace(array('#genericType(', ')#'), array('genericType(', ')'), $trigger);
-			if ($trigger == $_event) {
+			if ($trigger == $_event || (str_starts_with((string) $_event, 'jeehost_') && $trigger === '#' . $_event . '#')) {
 				return true;
 			} elseif (strpos($trigger, $_event) !== false && jeedom::evaluateExpression($trigger)) {
 				return true;

@@ -809,6 +809,10 @@ class scenarioExpression {
 		return $historyStatistique[$_calc];
 	}
 
+	public static function jeehost($_key, $_default = '') {
+		return jeehost::state(trim($_key, " \"'"), trim($_default, " \"'"));
+	}
+
 	public static function variable($_name, $_default = '') {
 		$_name = trim(trim(trim($_name), '"'));
 		$dataStore = dataStore::byTypeLinkIdKey('scenario', -1, trim($_name));

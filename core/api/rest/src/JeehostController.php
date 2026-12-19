@@ -294,7 +294,12 @@ final class JeehostController
     public function status(Request $request, Response $response): Response
     {
         Auth::requireAdmin($request);
-        return self::respond($response, ['enabled' => \jeehost::isDetected()]);
+        $enabled = \jeehost::isDetected();
+        $result = ['enabled' => $enabled];
+        if ($enabled) {
+            $result['sync'] = ['checks' => \jeehost::syncHealth(), 'events' => \jeehost::syncHistory()];
+        }
+        return self::respond($response, $result);
     }
 
     public function updateStatus(Request $request, Response $response): Response

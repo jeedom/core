@@ -377,6 +377,7 @@ paths:
                 required: [enabled]
                 properties:
                   enabled: { type: boolean }
+                  sync: { $ref: '#/components/schemas/JeehostSync' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -7106,8 +7107,8 @@ paths:
         l'utilisateur : un événement sur un élément qu'il ne peut pas lire
         n'est jamais envoyé. `message::refreshMessageNumber` et `notify` sont
         envoyés à tous, comme les messages sont lisibles par tous
-        (`GET /messages`) ; `update::refreshUpdateNumber` est réservé aux
-        administrateurs.
+        (`GET /messages`) ; `update::refreshUpdateNumber` et `jeehost::update` sont réservés aux
+        administrateurs. Pour Jeehost, `changes` indique les sections à relire dans le cache via GET /jeehost.
 
         **Reprise.** Le client renvoie le dernier curseur reçu dans l'en-tête
         `Last-Event-ID` : le flux reprend juste après. Le core ne garde que
@@ -8856,22 +8857,45 @@ components:
         installationFingerprint:
           type: string
           description: Empreinte de l’installation utilisable dans les exports pour reconnaître l’origine des identifiants locaux.
+    SystemHealthCheck:
+      type: object
+      required: [key, name, state, result, comment]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        state:
+          enum: [true, false, 2]
+        result: { type: [string, number] }
+        comment: { type: string }
+    JeehostSync:
+      type: object
+      description: État en cache du Core et dernières transitions observées, de la plus récente à la plus ancienne.
+      required: [checks, events]
+      properties:
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/SystemHealthCheck' }
+        events:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [type, at, value]
+            properties:
+              type: { type: string }
+              at: { type: integer, description: Date Unix en secondes. }
+              value: { type: string }
+              key: { type: string }
+              previous: { type: string }
+              task: { type: string }
+              id: { type: integer }
     SystemHealth:
       type: object
       required: [items, total, phpExtensions, checkedAt]
       properties:
         items:
           type: array
-          items:
-            type: object
-            required: [key, name, state, result, comment]
-            properties:
-              key: { type: string }
-              name: { type: string }
-              state:
-                enum: [true, false, 2]
-              result: { type: [string, number] }
-              comment: { type: string }
+          items: { $ref: '#/components/schemas/SystemHealthCheck' }
         total: { type: integer, minimum: 0 }
         phpExtensions:
           type: array
@@ -11928,6 +11952,7 @@ components:
         - jeeObject::summary::update
         - message::refreshMessageNumber
         - update::refreshUpdateNumber
+        - jeehost::update
         - notify
         - jeedom::alert
         - jeedom::alertPopup
