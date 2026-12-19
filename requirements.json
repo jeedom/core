@@ -1,0 +1,5 @@
+{
+  "distribution": "debian",
+  "minOsVersion": 11,
+  "minPhpVersion": "7.4"
+}

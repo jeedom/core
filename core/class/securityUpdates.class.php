@@ -28,7 +28,7 @@ class securityUpdates {
 		if (!is_dir('/run/systemd/system') || is_file('/run/.containerenv') || is_file('/run/systemd/container')) {
 			return false;
 		}
-		$os = is_readable('/etc/os-release') ? parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();
+		$os = system::getOsRelease();
 		return ($os['ID'] ?? '') === 'debian' && !empty($os['VERSION_CODENAME'])
 			&& is_executable('/usr/bin/apt-config') && jeedom::isCapable('sudo');
 	}

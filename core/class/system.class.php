@@ -805,6 +805,10 @@ class system {
 		return self::$_hasExec[$_exec];
 	}
 
+	public static function getOsRelease(): array {
+		return is_readable('/etc/os-release') ? (array) parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();
+	}
+
 	public static function getOsVersion() {
 		if (self::getDistrib() != 'debian') {
 			return 0;

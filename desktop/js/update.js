@@ -131,6 +131,12 @@ if (!jeeFrontEnd.update) {
           tbody.empty()
           if (isset(jeeFrontEnd.update.updtDataTable)) jeeFrontEnd.update.updtDataTable.refresh()
 
+          jeeP.hasUpdate = false
+          const core = data.find(update => update.type == 'core')
+          const warning = document.getElementById('div_coreRequirements')
+          jeeP.coreBlocked = core?.status == 'blocked'
+          warning.textContent = core?.configuration?.requirementsError || ''
+          warning.classList.toggle('hidden', !jeeP.coreBlocked)
           const tr_updates = []
           for (const i in data) {
             if (!isset(data[i].status)) continue
@@ -193,7 +199,7 @@ if (!jeeFrontEnd.update) {
       if (init(_update.status) == '') {
         _update.status = 'ok'
       }
-      let labelClass = 'label-success'
+      let labelClass = _update.status == 'blocked' ? 'label-danger' : 'label-success'
       if (_update.status == 'update') {
         labelClass = 'label-warning'
         if (_update.type == 'core' || _update.type == 'plugin') {
@@ -459,7 +465,7 @@ if (!jeeFrontEnd.update) {
     getUpdateModal: function () {
       jeeDialog.dialog({
         id: 'md_update',
-        title: "{{Options de mise à jour}}",
+        title: jeeP.coreBlocked ? "{{Mise à jour des plugins}}" : "{{Options de mise à jour}}",
         width: window.innerWidth > 600 ? 580 : window.innerWidth,
         height: window.innerHeight > 500 ? 440 : window.innerHeight - 80,
         top: window.innerHeight > 500 ? 120 : 0,
@@ -475,6 +481,15 @@ if (!jeeFrontEnd.update) {
               _tooltip.removeAttribute('data-title')
             })
             jeedomUtils.initTooltips(document.getElementById('md_update'))
+          }
+
+          const core = contentEl.querySelector('input[data-l1key="core"]')
+          if (core.disabled != jeeP.coreBlocked) {
+            const preUpdate = contentEl.querySelector('input[data-l1key="preUpdate"]')
+            core.disabled = preUpdate.disabled = jeeP.coreBlocked
+            core.checked = !jeeP.coreBlocked
+            preUpdate.checked = false
+            contentEl.querySelector('input[data-l1key="plugins"]').checked = jeeP.coreBlocked
           }
 
           contentEl.querySelector('input[data-l1key="force"]').addEventListener('click', function (event) {

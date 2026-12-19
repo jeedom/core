@@ -203,10 +203,15 @@ class repo_github {
 		return;
 	}
 
+	public static function getCoreBaseUrl(): string {
+		return 'https://raw.githubusercontent.com/' . config::byKey('github::core::user', 'core', 'jeedom') . '/' . config::byKey('github::core::repository', 'core', 'core') . '/' . config::byKey('github::core::branch', 'core', 'stable') . '/';
+	}
+
 	public static function versionCore() {
-		$url = 'https://raw.githubusercontent.com/' . config::byKey('github::core::user', 'core', 'jeedom') . '/' . config::byKey('github::core::repository', 'core', 'core') . '/' . config::byKey('github::core::branch', 'core', 'stable') . '/core/config/version';
-		$request_http = new com_http($url);
-		return trim($request_http->exec(30));
+		$request_http = new com_http(self::getCoreBaseUrl() . 'core/config/version');
+		$request_http->setNoSslCheck(false);
+		$version = trim($request_http->exec(30));
+		return $request_http->getHttpCode() === 200 ? $version : null;
 	}
 
 	/*     * *********************Methode d'instance************************* */

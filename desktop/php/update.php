@@ -68,6 +68,7 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 
 		<div class="tab-content">
 			<div role="tabpanel" class="tab-pane active" id="coreplugin">
+				<div id="div_coreRequirements" class="alert alert-warning hidden"></div>
 				<table class="ui-table-reflow table table-condensed dataTable" id="table_update">
 					<thead>
 						<tr>

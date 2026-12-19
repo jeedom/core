@@ -48,6 +48,121 @@ try {
 
 	/*         * ************************MISE A JOUR********************************** */
 
+	$downloadCore = false;
+	if (init('core', 1) == 1) {
+		if (init('mode') == 'force') {
+			echo "/!\ Force update /!\ \n";
+		}
+		echo "[PROGRESS][5]\n";
+		$downloadCore = init('update::reapply') == '' && config::byKey('update::allowCore', 'core', 1) != 0;
+		if ($downloadCore) {
+			$tmp_dir = jeedom::getTmpFolder('install');
+			$tmp = $tmp_dir . '/jeedom_update.zip';
+			if (file_exists($tmp) && !unlink($tmp)) {
+				throw new Exception('Can not remove previous archive : ' . $tmp);
+			}
+			try {
+				if (config::byKey('core::repo::provider') == 'default') {
+					$branch = config::byKey('core::branch');
+					$ref = strpos($branch, 'tag::') === 0 ? 'tags/' . substr($branch, strlen('tag::')) : 'heads/' . $branch;
+					$url = 'https://github.com/jeedom/core/archive/refs/' . $ref . '.zip';
+					echo "Download url : " . $url . "\n";
+					echo "Download in progress...";
+					if (!is_writable($tmp_dir)) {
+						shell_exec('sudo chmod 777 -R ' . $tmp_dir);
+					}
+					if (!is_writable($tmp_dir)) {
+						throw new Exception('Can not write : ' . $tmp . '. Please execute : sudo chmod 777 -R ' . $tmp_dir);
+					}
+					exec('wget --progress=dot --dot=mega ' . escapeshellarg($url) . ' -O ' . escapeshellarg($tmp));
+				} else {
+					$class = 'repo_' . config::byKey('core::repo::provider');
+					if (!class_exists($class)) {
+						throw new Exception('Unable to find repo class : ' . $class);
+					}
+					if (!method_exists($class, 'downloadCore')) {
+						throw new Exception('Unable to find method : ' . $class . '::downloadCore');
+					}
+					if (config::byKey(config::byKey('core::repo::provider') . '::enable') != 1) {
+						throw new Exception('Repo is disable : ' . $class);
+					}
+					$class::downloadCore($tmp);
+				}
+				echo "[PROGRESS][15]\n";
+				if (!is_file($tmp) || filesize($tmp) < 100) {
+					throw new Exception('Download failed please retry later');
+				}
+				echo "OK\n";
+				echo "Cleaning folders...";
+				$cibDir = '/tmp/jeedom_unzip';
+				if (file_exists($cibDir) && !rrmdir($cibDir)) {
+					throw new Exception('Can not clean temporary folder : ' . $cibDir);
+				}
+				echo "OK\n";
+				echo "[PROGRESS][20]\n";
+				echo "Create temporary folder...";
+				if (!file_exists($cibDir) && !mkdir($cibDir, 0777, true)) {
+					throw new Exception('Can not write into  : ' . $cibDir . '.');
+				}
+				echo "OK\n";
+				echo "[PROGRESS][25]\n";
+				echo "Unzip in progress...";
+				$zip = new ZipArchive;
+				$open = $zip->open($tmp);
+				if ($open === TRUE) {
+					if (!$zip->extractTo($cibDir)) {
+						throw new Exception('Can not unzip file => ' . $zip->getStatusString());
+					}
+					$zip->close();
+				} else {
+					throw new Exception('Unable to unzip file : ' . $tmp . ' =>' . $open);
+				}
+				echo "OK\n";
+				if (disk_free_space($cibDir) < 10) {
+					throw new Exception('Error no more free space on ' . $cibDir . '. Free space : ' . disk_free_space($cibDir));
+				}
+				echo "[PROGRESS][30]\n";
+				if (!file_exists($cibDir . '/core')) {
+					$files = ls($cibDir, '*');
+					if (count($files) == 1 && file_exists($cibDir . '/' . $files[0] . 'core')) {
+						$cibDir = $cibDir . '/' . $files[0];
+					}
+				}
+
+				// Check the extracted target before any change to the installation, even in forced mode.
+				$versionFile = $cibDir . '/core/config/version';
+				$targetVersion = is_file($versionFile) ? trim(file_get_contents($versionFile)) : '';
+				$manifestFile = $cibDir . '/requirements.json';
+				$manifest = file_exists($manifestFile) ? file_get_contents($manifestFile) : null;
+				if (method_exists('update', 'getCoreRequirementsError')) {
+					$error = update::getCoreRequirementsError($targetVersion, $manifest);
+					if ($error !== null) {
+						throw new Exception($error);
+					}
+				} else {
+					// Pre-update only copies this script. An older Core can bootstrap the original 4.7 requirements only.
+					$requirements = is_json($manifest, array());
+					ksort($requirements);
+					$os = parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW);
+					if (!preg_match('/^4\.7\.\d+$/D', $targetVersion)
+						|| $requirements !== array('distribution' => 'debian', 'minOsVersion' => 11, 'minPhpVersion' => '7.4')
+						|| ($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $requirements['minOsVersion']
+						|| version_compare(PHP_VERSION, $requirements['minPhpVersion'], '<')) {
+						throw new Exception(__('Installez d’abord le Core 4.7 sur Debian 11 et PHP 7.4 minimum.', __FILE__));
+					}
+				}
+			} catch (Exception $e) {
+				if (isset($cibDir)) {
+					rrmdir($cibDir);
+				}
+				if (is_file($tmp)) {
+					unlink($tmp);
+				}
+				throw $e;
+			}
+		}
+	}
+
 	try {
 		echo "Send begin of update event...";
 		jeedom::event('begin_update', true);
@@ -73,7 +188,7 @@ try {
 			echo '***ERROR***' . $e->getMessage();
 		}
 	}
-	echo "[PROGRESS][5]\n";
+	echo "[PROGRESS][35]\n";
 	try {
 		echo "Check rights...";
 		if (method_exists('jeedom', 'cleanFileSystemRight')) {
@@ -97,91 +212,11 @@ try {
 		}
 		$backup_ok = true;
 	}
-	echo "[PROGRESS][10]\n";
-
-	echo "[PROGRESS][12]\n";
+	echo "[PROGRESS][40]\n";
 
 	if (init('core', 1) == 1) {
-		if (init('mode') == 'force') {
-			echo "/!\ Force update /!\ \n";
-		}
-		echo "[PROGRESS][15]\n";
-		if (init('update::reapply') == '' && config::byKey('update::allowCore', 'core', 1) != 0) {
-			$tmp_dir = jeedom::getTmpFolder('install');
-			$tmp = $tmp_dir . '/jeedom_update.zip';
+		if ($downloadCore) {
 			try {
-				if (config::byKey('core::repo::provider') == 'default') {
-					if (strpos(config::byKey('core::branch'), 'tag::') === 0) {
-						$url = 'https://github.com/jeedom/core/archive/refs/tags/' . str_replace('tag::', '', config::byKey('core::branch')) . '.zip';
-					} else {
-						$url = 'https://github.com/jeedom/core/archive/' . config::byKey('core::branch') . '.zip';
-					}
-					echo "Download url : " . $url . "\n";
-					echo "Download in progress...";
-					if (!is_writable($tmp_dir)) {
-						shell_exec('sudo chmod 777 -R ' . $tmp_dir);
-					}
-					if (!is_writable($tmp_dir)) {
-						throw new Exception('Can not write : ' . $tmp . '. Please execute : sudo chmod 777 -R ' . $tmp_dir);
-					}
-					if (file_exists($tmp)) {
-						unlink($tmp);
-					}
-					exec('wget --progress=dot --dot=mega ' . $url . ' -O ' . $tmp);
-				} else {
-					$class = 'repo_' . config::byKey('core::repo::provider');
-					if (!class_exists($class)) {
-						throw new Exception('Unable to find repo class : ' . $class);
-					}
-					if (!method_exists($class, 'downloadCore')) {
-						throw new Exception('Unable to find method : ' . $class . '::downloadCore');
-					}
-					if (config::byKey(config::byKey('core::repo::provider') . '::enable') != 1) {
-						throw new Exception('Repo is disable : ' . $class);
-					}
-					$class::downloadCore($tmp);
-				}
-				echo "[PROGRESS][25]\n";
-				if (filesize($tmp) < 100) {
-					throw new Exception('Download failed please retry later');
-				}
-				echo "OK\n";
-				echo "Cleaning folders...";
-				$cibDir = '/tmp/jeedom_unzip';
-				if (file_exists($cibDir)) {
-					rrmdir($cibDir);
-				}
-				echo "OK\n";
-				echo "[PROGRESS][30]\n";
-				echo "Create temporary folder...";
-				if (!file_exists($cibDir) && !mkdir($cibDir, 0777, true)) {
-					throw new Exception('Can not write into  : ' . $cibDir . '.');
-				}
-				echo "OK\n";
-				echo "[PROGRESS][35]\n";
-				echo "Unzip in progress...";
-				$zip = new ZipArchive;
-				$open = $zip->open($tmp);
-				if ($open === TRUE) {
-					if (!$zip->extractTo($cibDir)) {
-						throw new Exception('Can not unzip file => ' . $zip->getStatusString());
-					}
-					$zip->close();
-				} else {
-					throw new Exception('Unable to unzip file : ' . $tmp . ' =>' . $open);
-				}
-				echo "OK\n";
-				if (disk_free_space($cibDir) < 10) {
-					throw new Exception('Error no more free space on ' . $cibDir . '. Free space : ' . disk_free_space($cibDir));
-				}
-				echo "[PROGRESS][40]\n";
-				if (!file_exists($cibDir . '/core')) {
-					$files = ls($cibDir, '*');
-					if (count($files) == 1 && file_exists($cibDir . '/' . $files[0] . 'core')) {
-						$cibDir = $cibDir . '/' . $files[0];
-					}
-				}
-
 				if (init('preUpdate') == 1) {
 					echo "Update updater...";
 					rmove($cibDir . '/install/update.php', __DIR__ . '/update.php', false, array(), array('log' => true, 'ignoreFileSizeUnder' => 1));
