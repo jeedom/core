@@ -63,64 +63,56 @@ if (!jeeFrontEnd.backup) {
       })
 
     },
-    getJeedomLog: function(_autoUpdate, _log) {
+    getJeedomLog: function(_autoUpdate, _log, _errors = 0) {
       if (document.body.getAttribute('data-page') != 'backup') {
         setTimeout(function() {
           jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
         }, 1000)
         return
       }
+      function retry() {
+        if (_log == 'restore' && _errors >= 2) {
+          document.querySelector('#bt_restoreJeedom .fa-sync')?.unseen()
+          jeedomUtils.showAlert({
+            message: '{{Suivi indisponible. Vérifiez le journal de restauration avant de relancer.}}',
+            level: 'warning'
+          })
+          return
+        }
+        setTimeout(function() {
+          jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log, _errors + 1)
+        }, 1000)
+      }
       domUtils.ajax({
         type: 'POST',
-        url: 'core/ajax/log.ajax.php',
-        data: {
-          // Warning get is slow, prefer getDelta in ajax or use jeedom.log.autoUpdateDelta js class
-          action: 'get',
-          log: _log,
-        },
+        url: _log == 'restore' ? 'restoring.php?status=1' : 'core/ajax/log.ajax.php',
+        data: { action: 'get', log: _log },
         dataType: 'json',
         global: false,
-        error: function(request, status, error) {
-          setTimeout(function() {
-            jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
-          }, 1000)
-        },
+        error: retry,
         success: function(data) {
           if (data.state != 'ok') {
-            setTimeout(function() {
-              jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
-            }, 1000)
+            retry()
             return
           }
-          var log = ''
-          if (Array.isArray(data.result)) {
-            for (var i in data.result.reverse()) {
-              log += data.result[i] + "\n"
-              if (data.result[i].indexOf('[END ' + _log.toUpperCase() + ' SUCCESS]') != -1) {
-                jeedomUtils.showAlert({
-                  message: '{{L\'opération est réussie}}',
-                  level: 'success'
-                })
-                if (_log == 'restore') {
-                  jeedom.user.refresh()
-                }
-                document.querySelector('.bt_restoreRepoBackup .fa-sync').unseen()
-                _autoUpdate = 0
-              }
-              if (data.result[i].indexOf('[END ' + _log.toUpperCase() + ' ERROR]') != -1) {
-                jeedomUtils.showAlert({
-                  message: '{{L\'opération a échoué}}',
-                  level: 'danger'
-                })
-                if (_log == 'restore') {
-                  jeedom.user.refresh()
-                }
-                document.querySelector('.bt_restoreRepoBackup .fa-sync').unseen()
-                _autoUpdate = 0
-              }
+          var output = document.getElementById('pre_backupInfo')
+          if (!output) return
+          var lines = Array.isArray(data.result) ? data.result : []
+          output.textContent = lines.reverse().join('\n')
+          var failed = lines.includes('[END ' + _log.toUpperCase() + ' ERROR]')
+          if (failed || lines.includes('[END ' + _log.toUpperCase() + ' SUCCESS]')) {
+            jeedomUtils.showAlert({
+              message: failed ? '{{L\'opération a échoué}}' : '{{L\'opération est réussie}}',
+              level: failed ? 'danger' : 'success'
+            })
+            document.querySelector('.bt_restoreRepoBackup .fa-sync')?.unseen()
+            if (_log == 'restore') {
+              document.querySelector('#bt_restoreJeedom .fa-sync')?.unseen()
+              if (failed) return
+              jeedom.user.refresh()
             }
+            _autoUpdate = 0
           }
-          document.getElementById('pre_backupInfo').innerHTML = log
           if (init(_autoUpdate, 0) == 1) {
             setTimeout(function() {
               jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
@@ -229,7 +221,7 @@ document.getElementById('bt_saveBackup')?.addEventListener('click', function(eve
 })
 
 document.getElementById('bt_restoreJeedom')?.addEventListener('click', function(event) {
-  var _target = event.target
+  var _target = event.currentTarget
   var msg = '{{Êtes-vous sûr de vouloir restaurer}} ' + JEEDOM_PRODUCT_NAME + ' {{avec la sauvegarde}} :<br><b>' + document.getElementById('sel_restoreBackup').value + ' </b> ?'
   msg += '<br> <span class="warning">{{IMPORTANT la restauration d\'un backup est une opération risquée et n\'est à utiliser qu\'en dernier recours}}'
   msg += '<br>{{Une fois lancée cette opération ne peut être annulée.}}</span>'
@@ -244,6 +236,7 @@ document.getElementById('bt_restoreJeedom')?.addEventListener('click', function(
         jeedom.backup.restoreLocal({
           backup: document.getElementById('sel_restoreBackup').value,
           error: function(error) {
+            _target.querySelector('.fa-sync')?.unseen()
             jeedomUtils.showAlert({
               message: error.message,
               level: 'danger'
@@ -296,6 +289,7 @@ document.getElementById('div_pageContainer').addEventListener('click', function(
         _target.querySelector('.fa-sync').seen()
         jeedom.backup.backup({
           error: function(error) {
+            _target.querySelector('.fa-sync')?.unseen()
             jeedomUtils.showAlert({
               message: error.message,
               level: 'danger'

@@ -1,3 +1,41 @@
+<?php
+// The Core and its sessions may be unavailable until the database has been imported.
+header('Cache-Control: no-store');
+$restoreLog = null;
+$token = $_COOKIE['jeedom_restore'] ?? '';
+if (is_string($token) && $token !== '' && ($handle = @fopen(__DIR__ . '/log/restore', 'rb'))) {
+    $header = fgets($handle, 128);
+    if ($header && preg_match('/^\[RESTORE ([a-f0-9]{64}) ([0-9]+)\]$/', $header, $match)
+        && $match[2] > time() && hash_equals($match[1], hash('sha256', $token))) {
+        $stat = fstat($handle);
+        fseek($handle, max(strlen($header), $stat['size'] - 65536));
+        $restoreLog = stream_get_contents($handle);
+    }
+    fclose($handle);
+}
+
+if ($restoreLog !== null && time() - $stat['mtime'] > 10) {
+    // An interrupted process may never write its final marker.
+    require_once __DIR__ . '/core/class/system.class.php';
+    if (!system::ps('install/restore.php', 'sudo')) {
+        if (time() - $stat['mtime'] > 300) {
+            $restoreLog = null;
+        } elseif (!preg_match('/^\[END RESTORE (SUCCESS|ERROR)\]$/m', $restoreLog)) {
+            $restoreLog .= "\n[END RESTORE ERROR]\n";
+        }
+    }
+}
+
+if (isset($_GET['status'])) {
+    header('Content-Type: application/json');
+    if ($restoreLog === null) {
+        http_response_code(403);
+        exit;
+    }
+    echo json_encode(['state' => 'ok', 'result' => array_reverse(explode("\n", $restoreLog))], JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -63,18 +101,9 @@
         <div class="message" id="message"></div>
         <div class="message"><?php echo date('Y-m-d H:i:s') ?></div>
     </div>
-    <?php 
-        try {
-            require_once __DIR__ . "/core/php/core.inc.php";
-            if(network::getUserLocation() == 'internal'){
-                echo '<div class="logs" id="logs">';
-                echo str_replace("\n","<br/>",file_get_contents(__DIR__.'/log/restore'));
-                echo '</div>';
-            }
-        } catch (\Throwable $th) {
-            //throw $th;
-        }
-    ?>
+    <?php if ($restoreLog !== null) { ?>
+        <pre class="logs" id="logs"><?= htmlspecialchars($restoreLog, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></pre>
+    <?php } ?>
     <script>
         function getBrowserLanguage() {
             return (navigator.language || navigator.userLanguage).toLowerCase();
@@ -97,7 +126,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             displayMessage();
             const element = document.getElementById('logs');
-            element.scrollTop = element.scrollHeight;
+            if (element) element.scrollTop = element.scrollHeight;
             window.setTimeout(function() {
                 window.location.reload();
             }, 10000);
