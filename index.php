@@ -22,9 +22,9 @@ try {
 		die();
 	}
 
-	require_once __DIR__ . '/core/class/system.class.php';
+	require_once __DIR__ . '/core/class/maintenanceLock.class.php';
 
-	if ((!isset($_GET['ajax']) || $_GET['ajax'] != 1) && count(system::ps('install/restore.php', 'sudo')) > 0) {
+	if ((!isset($_GET['ajax']) || $_GET['ajax'] != 1) && maintenanceLock::running('restore')) {
 		require_once __DIR__ . '/restoring.php';
 		die();
 	}

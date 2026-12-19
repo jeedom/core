@@ -21,12 +21,14 @@ if (!jeeFrontEnd.backup) {
     init: function() {
       window.jeeP = this
     },
-    postInit: function() {
+    refreshBackupLists: function() {
       this.updateListBackup()
       for (var i in jeephp2js.repoList) {
         this.updateRepoListBackup(jeephp2js.repoList[i])
       }
-
+    },
+    postInit: function() {
+      this.refreshBackupLists()
       jeedom.config.load({
         configuration: document.getElementById('backup').getJeeValues('.configKey')[0],
         error: function(error) {
@@ -63,29 +65,59 @@ if (!jeeFrontEnd.backup) {
       })
 
     },
-    getJeedomLog: function(_autoUpdate, _log, _errors = 0) {
+    followRestore: async function(_operation, _errors = 0) {
+      const output = document.getElementById('pre_backupInfo')
+      if (!output || document.body.getAttribute('data-page') != 'backup') return
+
+      // Le suivi reste accessible pendant le remplacement des tables du Core.
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 10000)
+      let status
+      try {
+        const response = await fetch('restoring.php?status=' + encodeURIComponent(_operation), {
+          signal: controller.signal, cache: 'no-store'
+        })
+        if (response.ok) status = await response.json()
+      } catch (error) {
+        // Même reprise pour une coupure réseau, un délai dépassé ou une réponse invalide.
+      } finally {
+        clearTimeout(timeout)
+      }
+      if (!output.isConnected) return
+      if (status?.log) {
+        const atEnd = output.scrollHeight - output.scrollTop <= output.clientHeight + 10
+        output.textContent = status.log
+        if (atEnd) output.scrollTop = output.scrollHeight
+      }
+      if (status?.state == 'running' || (!status && _errors < 2)) {
+        setTimeout(() => this.followRestore(_operation, status ? 0 : _errors + 1), 1000)
+        return
+      }
+      document.querySelector('#bt_restoreJeedom .fa-sync')?.unseen()
+      if (status?.state == 'success') {
+        jeedomUtils.showAlert({ message: '{{L\'opération est réussie}}', level: 'success' })
+        jeedom.user.refresh()
+        this.refreshBackupLists()
+      } else if (status?.state == 'failed') {
+        jeedomUtils.showAlert({ message: '{{L\'opération a échoué}}', level: 'danger' })
+      } else {
+        jeedomUtils.showAlert({
+          message: '{{Suivi indisponible. Vérifiez le journal de restauration avant de relancer.}}',
+          level: 'warning'
+        })
+      }
+    },
+    getJeedomLog: function(_autoUpdate, _log) {
       if (document.body.getAttribute('data-page') != 'backup') {
         setTimeout(function() {
           jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
         }, 1000)
         return
       }
-      function retry() {
-        if (_log == 'restore' && _errors >= 2) {
-          document.querySelector('#bt_restoreJeedom .fa-sync')?.unseen()
-          jeedomUtils.showAlert({
-            message: '{{Suivi indisponible. Vérifiez le journal de restauration avant de relancer.}}',
-            level: 'warning'
-          })
-          return
-        }
-        setTimeout(function() {
-          jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log, _errors + 1)
-        }, 1000)
-      }
+      const retry = () => setTimeout(() => this.getJeedomLog(_autoUpdate, _log), 1000)
       domUtils.ajax({
         type: 'POST',
-        url: _log == 'restore' ? 'restoring.php?status=1' : 'core/ajax/log.ajax.php',
+        url: 'core/ajax/log.ajax.php',
         data: { action: 'get', log: _log },
         dataType: 'json',
         global: false,
@@ -106,11 +138,6 @@ if (!jeeFrontEnd.backup) {
               level: failed ? 'danger' : 'success'
             })
             document.querySelector('.bt_restoreRepoBackup .fa-sync')?.unseen()
-            if (_log == 'restore') {
-              document.querySelector('#bt_restoreJeedom .fa-sync')?.unseen()
-              if (failed) return
-              jeedom.user.refresh()
-            }
             _autoUpdate = 0
           }
           if (init(_autoUpdate, 0) == 1) {
@@ -120,10 +147,7 @@ if (!jeeFrontEnd.backup) {
           } else {
             document.querySelector('#bt_' + _log + 'Jeedom .fa-sync')?.unseen()
             document.querySelectorAll('.bt_' + _log + 'Jeedom .fa-sync').unseen()
-            jeeFrontEnd.backup.updateListBackup()
-            for (var i in jeephp2js.repoList) {
-              jeeFrontEnd.backup.updateRepoListBackup(jeephp2js.repoList[i])
-            }
+            jeeFrontEnd.backup.refreshBackupLists()
           }
         }
       })
@@ -242,8 +266,11 @@ document.getElementById('bt_restoreJeedom')?.addEventListener('click', function(
               level: 'danger'
             })
           },
-          success: function() {
-            jeeFrontEnd.backup.getJeedomLog(1, 'restore')
+          success: function(operation) {
+            const output = document.getElementById('pre_backupInfo')
+            if (!output) return
+            output.textContent = ''
+            jeeFrontEnd.backup.followRestore(operation)
           }
         })
       }

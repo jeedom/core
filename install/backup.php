@@ -21,12 +21,13 @@
 
 require_once dirname(__DIR__) . '/core/php/console.php';
 require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
+require_once dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
 
-$backupLock = backupOperation::lock();
+$backupLock = maintenanceLock::start('backup');
 $backupDump = null;
 
 echo "[START BACKUP]\n";
-$starttime = strtotime('now');
+$backupStart = hrtime(true);
 
 try {
 	require_once __DIR__ . '/../core/php/core.inc.php';
@@ -260,7 +261,7 @@ try {
 	} catch (Exception $e) {
 		echo '***ERREUR*** ' . $e->getMessage();
 	}
-	echo "Backup operation duration: " . (strtotime('now') - $starttime) . "s\n";
+	echo "Backup operation duration: " . round((hrtime(true) - $backupStart) / 1e9) . "s\n";
 	echo "***************Jeedom backup end***************\n";
 	echo "[END BACKUP SUCCESS]\n";
 } catch (Throwable $e) {

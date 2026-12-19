@@ -952,27 +952,23 @@ class jeedom {
 	}
 
 	private static function runBackupInBackground(string $_action, string $_backup = '') {
-		$lock = backupOperation::lock();
+		$lock = maintenanceLock::reserve();
+		$tracking = null;
 		try {
 			$command = system::getCmdSudo() . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
 			if ($_backup !== '') {
 				$command .= ' ' . escapeshellarg('backup=' . $_backup);
 			}
 			$log = log::getPathToLog($_action);
-			log::clear($_action);
 			if ($_action === 'restore' && function_exists('registerCookieOptions') && isConnect('admin')) {
-				// Only the initiating browser can read this log without access to the database.
-				$command .= ' restoreTracking=1';
-				$token = bin2hex(random_bytes(32));
-				$expires = time() + 86400;
-				if (file_put_contents($log, '[RESTORE ' . hash('sha256', $token) . ' ' . $expires . "]\n") === false) {
-					throw new RuntimeException('Impossible d’initialiser le suivi de restauration.');
-				}
+				$tracking = restoreTracking::start();
+				$command .= ' ' . escapeshellarg('restoreTracking=' . $tracking['id']);
 				$options = registerCookieOptions(0);
 				$options['secure'] = $options['secure'] || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
-				setcookie('jeedom_restore', $token, $options);
+				setcookie('jeedom_restore', $tracking['token'], $options);
 			}
-			// Reserve the log before launching. The script keeps the same lock until it finishes.
+			log::clear($_action);
+			// Le script reprend la réservation sur stdin, y compris derrière sudo.
 			$descriptors = [
 				0 => ['file', '/dev/null', 'r'],
 				1 => ['file', $log, 'a'],
@@ -983,6 +979,7 @@ class jeedom {
 			if (!is_resource($process) || proc_close($process) !== 0) {
 				throw new RuntimeException('Impossible de lancer l’opération de sauvegarde.');
 			}
+			return $tracking['id'] ?? null;
 		} finally {
 			fclose($lock);
 		}
@@ -1027,7 +1024,7 @@ class jeedom {
 			throw new Exception(__('Impossible de trouver le fichier :', __FILE__) . ' ' . basename($_backup));
 		}
 		if ($_background) {
-			self::runBackupInBackground('restore', $_backup);
+			return self::runBackupInBackground('restore', $_backup);
 		} else {
 			global $BACKUP_FILE;
 			$BACKUP_FILE = $_backup;

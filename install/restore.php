@@ -21,16 +21,20 @@
 
 require_once dirname(__DIR__) . '/core/php/console.php';
 require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
+require_once dirname(__DIR__) . '/core/class/restoreTracking.class.php';
 
-$backupLock = backupOperation::lock();
+$backupLock = maintenanceLock::start('restore');
 $backupDump = null;
 
 echo "[START RESTORE]\n";
-$starttime = strtotime('now');
+$backupStart = hrtime(true);
 
 $restart = false;
+$restoreResult = null;
+$restored = false;
 $pendingFiles = [];
 try {
+	$restoreResult = restoreTracking::open($_GET['restoreTracking'] ?? null);
 	global $CONFIG, $BACKUP_FILE;
 	require_once __DIR__ . '/../core/config/common.config.php';
 	require_once __DIR__ . '/../core/class/DB.class.php';
@@ -103,7 +107,7 @@ try {
 		$backupPath,
 	);
 	if (isset($_GET['restoreTracking'])) {
-		$excludes[] = 'restoring.php';
+		$excludes = array_merge($excludes, restoreTracking::FILES);
 	}
 	$exclude = '';
 	foreach ($excludes as $folder) {
@@ -112,9 +116,12 @@ try {
 	// Older archives contain scripts without the lock. Install them only after a successful restore.
 	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
 	$deferred = [
-		'index.php', 'restoring.php', 'install/backup.php', 'install/restore.php',
+		'index.php', 'install/backup.php', 'install/restore.php',
 		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
 	];
+	if (!isset($_GET['restoreTracking'])) {
+		$deferred = array_merge($deferred, restoreTracking::FILES);
+	}
 	foreach ($deferred as $file) {
 		$pending = $prefix . basename($file);
 		$pendingFiles[$jeedom_dir . '/' . $pending] = $jeedom_dir . '/' . $file;
@@ -194,6 +201,7 @@ try {
 	}
 	echo "OK\n";
 
+	echo "Loading active plugins...\n";
 	foreach (plugin::listPlugin(true) as $plugin) {
 		$plugin_id = null;
 		try {
@@ -213,6 +221,7 @@ try {
 			}
 		}
 	}
+	echo "Resetting hardware and sudo cache...\n";
 	config::save('hardware_name', '');
 	$cache = cache::byKey('jeedom::isCapable::sudo');
 	$cache->remove();
@@ -240,9 +249,10 @@ try {
 			throw new RuntimeException('Cannot restore ' . $destination);
 		}
 	}
-	echo "Restore duration : " . (strtotime('now') - $starttime) . "s\n";
+	echo "Restore duration : " . round((hrtime(true) - $backupStart) / 1e9) . "s\n";
 	echo "***************Jeedom Restore End***************\n";
 	echo "[END RESTORE SUCCESS]\n";
+	$restored = true;
 } catch (Throwable $e) {
 	echo 'Error during restore : ' . $e->getMessage() . "\n";
 	if ($restart) {
@@ -259,6 +269,10 @@ try {
 		if (is_file($pending)) {
 			unlink($pending);
 		}
+	}
+	if (is_resource($restoreResult)) {
+		fwrite($restoreResult, $restored ? 'success' : 'failed');
+		fclose($restoreResult);
 	}
 	backupOperation::finish($backupLock, $backupDump);
 }

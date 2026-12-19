@@ -20,29 +20,6 @@
 final class backupOperation {
 	private const DUMP_FILE = __DIR__ . '/../../DB_backup.sql';
 
-	/** @return resource */
-	public static function lock() {
-		$path = __DIR__ . '/../../log/.backup-operation.lock';
-		$lock = @fopen($path, 'ce') ?: @fopen($path, 're');
-		if (!$lock) {
-			throw new RuntimeException('Impossible d’ouvrir le verrou de sauvegarde.');
-		}
-		// A background script inherits the launcher's lock on stdin, also through sudo.
-		if (defined('STDIN') && is_resource(STDIN)) {
-			$input = fstat(STDIN);
-			$file = fstat($lock);
-			if ($input && $file && $input['dev'] === $file['dev'] && $input['ino'] === $file['ino']) {
-				fclose($lock);
-				$lock = STDIN;
-			}
-		}
-		if (!flock($lock, LOCK_EX | LOCK_NB)) {
-			fclose($lock);
-			throw new RuntimeException('Une sauvegarde ou une restauration est déjà en cours.', 409);
-		}
-		return $lock;
-	}
-
 	// Never reuse a dump left by an interrupted backup or restore.
 	public static function prepareDump(): string {
 		$dump = self::DUMP_FILE;
@@ -60,7 +37,6 @@ final class backupOperation {
 		if ($_dump === self::DUMP_FILE && (is_file($_dump) || is_link($_dump))) {
 			unlink($_dump);
 		}
-		flock($_lock, LOCK_UN);
 		fclose($_lock);
 	}
 
