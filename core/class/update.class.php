@@ -508,13 +508,12 @@ class update {
 		log::add(__CLASS__, 'alert', __("END UPDATE SUCCESS", __FILE__) . "\n");
 	}
 
-	private static function getCoreGithubData(string $_path): array {
+	private static function getGithubJson(string $_url): array {
 		try {
-			$request = new com_http(self::CORE_GITHUB_API . $_path);
+			$request = new com_http($_url);
 			$request->setUserAgent('jeedom');
 			$request->setNoSslCheck(false);
-			$request->setNoReportError(true);
-			$data = json_decode($request->exec(5, 1), true);
+			$data = is_json($request->exec(5, 1), array());
 			return array($request->getHttpCode(), $data);
 		} catch (\Throwable $e) {
 			return array(0, null);
@@ -531,7 +530,7 @@ class update {
 		foreach (array('branchs' => 'branches', 'tags' => 'tags') as $keyName => $path) {
 			$items = $cached[$keyName] ?? array();
 			if (!is_array($items) || !isset($items[0])) {
-				list($code, $items) = self::getCoreGithubData($path . '?per_page=100');
+				list($code, $items) = self::getGithubJson(self::CORE_GITHUB_API . $path . '?per_page=100');
 				if ($code !== 200 || !is_string($items[0]['name'] ?? null)) {
 					continue;
 				}
@@ -546,37 +545,77 @@ class update {
 		return $lists;
 	}
 
+	private static function isValidVersion($_version): bool {
+		return is_string($_version) && preg_match('/^[1-9]\d*\.\d+(?:\.\d+)?$/D', $_version);
+	}
+
 	/**
-	 * Return the remote version and whether the exact ref exists (null if unknown).
+	 * Return the remote version, ref status (null if unknown) and base URL on the same ref.
 	 * Only a missing version file requires a second request to the GitHub API.
 	 */
 	private static function fetchCoreVersion(string $_branch): array {
 		$ref = (strpos($_branch, 'tag::') === 0) ? 'tags/' . substr($_branch, strlen('tag::')) : 'heads/' . $_branch;
 		if (preg_match('~/(?:\.{0,2})(?:/|$)~', $ref)) {
-			return array(null, null);
+			return array(null, null, null);
 		}
 		$path = implode('/', array_map('rawurlencode', explode('/', $ref)));
-		$url = 'https://raw.githubusercontent.com/jeedom/core/refs/' . $path . '/core/config/version';
+		$url = 'https://raw.githubusercontent.com/jeedom/core/refs/' . $path . '/';
 		try {
-			$request_http = new com_http($url);
+			$request_http = new com_http($url . 'core/config/version');
 			$request_http->setNoSslCheck(false);
 			$version = trim($request_http->exec(30));
-			if ($request_http->getHttpCode() === 200 && preg_match('/^\d+\.\d+[\w.+-]*$/D', $version)) {
-				return array($version, true);
+			if ($request_http->getHttpCode() === 200 && self::isValidVersion($version)) {
+				return array($version, true, $url);
 			}
 			if ($request_http->getHttpCode() === 404) {
-				list($code, $data) = self::getCoreGithubData('git/ref/' . $path);
+				list($code, $data) = self::getGithubJson(self::CORE_GITHUB_API . 'git/ref/' . $path);
 				if ($code === 200 && ($data['ref'] ?? null) === 'refs/' . $ref) {
-					return array(null, true);
+					return array(null, true, null);
 				}
 				if ($code === 404 && in_array($data['message'] ?? null, array('Not Found', 'Reference does not exist'), true)) {
-					return array(null, false);
+					return array(null, false, null);
 				}
 			}
 		} catch (\Throwable $e) {
 			log::add(__CLASS__, 'error', __('Erreur lors de la récuperation de la derniere version de Jeedom, url :', __FILE__) . ' ' . $url . ' => ' . log::exception($e));
 		}
-		return array(null, null);
+		return array(null, null, null);
+	}
+
+	/** A missing manifest is only valid for releases predating the check. */
+	public static function getCoreRequirementsError(string $_version, ?array $_requirements): ?string {
+		if (!self::isValidVersion($_version)) {
+			return __('Version cible du Core invalide. Vérifiez la source de mise à jour.', __FILE__);
+		}
+		if ($_requirements === null) {
+			return version_compare($_version, '4.7', '<') ? null : __('Fichier requirements.json absent. Vérifiez la source de mise à jour du Core.', __FILE__);
+		}
+		if (!is_string($_requirements['distribution'] ?? null) || !preg_match('/^[a-z][a-z0-9._-]*$/D', $_requirements['distribution'])
+			|| !is_int($_requirements['minOsVersion'] ?? null) || $_requirements['minOsVersion'] < 1
+			|| !self::isValidVersion($_requirements['minPhpVersion'] ?? null)
+			|| (array_key_exists('minCoreVersion', $_requirements) && !self::isValidVersion($_requirements['minCoreVersion']))) {
+			return __('Fichier requirements.json invalide. Vérifiez la source de mise à jour du Core.', __FILE__);
+		}
+
+		// getDistrib() can default to Debian even on an unknown distribution.
+		$os = system::getOsRelease();
+		$distribution = $os['ID'] ?? '';
+		$osVersion = $distribution === 'debian' ? system::getDebianMajorVersion() : (int) ($os['VERSION_ID'] ?? 0);
+		$missing = array();
+		if ($distribution !== $_requirements['distribution'] || $osVersion < $_requirements['minOsVersion']) {
+			$missing[] = ucfirst($_requirements['distribution']) . ' ' . $_requirements['minOsVersion'];
+		}
+		if (version_compare(PHP_VERSION, $_requirements['minPhpVersion'], '<')) {
+			$missing[] = 'PHP ' . $_requirements['minPhpVersion'];
+		}
+		if (isset($_requirements['minCoreVersion']) && version_compare(jeedom::version(), $_requirements['minCoreVersion'], '<')) {
+			$missing[] = 'Core ' . $_requirements['minCoreVersion'];
+		}
+		if (empty($missing)) {
+			return null;
+		}
+		return sprintf(__('Mise à jour vers le Core %s impossible. Environnement détecté : %s, PHP %s, Core %s. Versions minimales à installer avant de réessayer : %s.', __FILE__),
+			$_version, $distribution === '' ? __('système inconnu', __FILE__) : ucfirst($distribution) . ' ' . $osVersion, PHP_VERSION, jeedom::version(), implode(', ', $missing));
 	}
 
 	public static function getLastAvailableVersion() {
@@ -620,28 +659,44 @@ class update {
 			if (config::byKey('update::allowCore', 'core', 1) != 1) {
 				return;
 			}
-			if (config::byKey('core::repo::provider') === 'default') {
+			$provider = config::byKey('core::repo::provider');
+			$error = null;
+			if ($provider === 'default') {
 				$branch = config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH);
-				list($version, $valid) = self::fetchCoreVersion($branch);
+				list($version, $valid, $baseUrl) = self::fetchCoreVersion($branch);
 				self::updateCoreBranchStatus($branch, $valid);
-				if ($valid === null) {
-					return;
+				if ($valid === false) {
+					$error = self::getCoreBranchInvalidMessage();
 				}
-				$this->setRemoteVersion($version ?? $this->getLocalVersion());
 			} else {
 				self::updateCoreBranchStatus(null, null);
-				$class = 'repo_' . config::byKey('core::repo::provider');
-				if (!method_exists($class, 'versionCore') || config::byKey(config::byKey('core::repo::provider') . '::enable') != 1) {
-					$version = $this->getLocalVersion();
-				} else {
-					$version = $class::versionCore();
-					if ($version === null) {
-						$version = $this->getLocalVersion();
+				$version = $baseUrl = null;
+				$class = 'repo_' . $provider;
+				if (method_exists($class, 'versionCore') && config::byKey($provider . '::enable') == 1) {
+					$baseUrl = method_exists($class, 'getCoreBaseUrl') ? $class::getCoreBaseUrl() : null;
+					try {
+						$version = $class::versionCore();
+					} catch (\Throwable $e) {
+						log::add(__CLASS__, 'error', log::exception($e));
 					}
 				}
-				$this->setRemoteVersion($version);
 			}
-			if (version_compare($this->getRemoteVersion(), $this->getLocalVersion(), '>')) {
+
+			if ($version === null && ($provider === 'default' || $baseUrl !== null)) {
+				$error = $error ?? __('Impossible de lire la version cible du Core. Vérifiez la source et relancez la recherche des mises à jour.', __FILE__);
+			} elseif ($baseUrl !== null) {
+				list($code, $requirements) = self::getGithubJson($baseUrl . 'requirements.json');
+				if ($code === 200 || $code === 404) {
+					$error = self::getCoreRequirementsError($version, $code === 404 ? null : $requirements);
+				} else {
+					$error = __('Impossible de télécharger requirements.json. Vérifiez la connexion et relancez la recherche des mises à jour.', __FILE__);
+				}
+			}
+			$this->setRemoteVersion($version ?? $this->getLocalVersion());
+			$this->setConfiguration('requirementsError', $error);
+			if ($error !== null) {
+				$this->setStatus('blocked');
+			} elseif (version_compare($this->getRemoteVersion(), $this->getLocalVersion(), '>')) {
 				$this->setStatus('update');
 			} else {
 				$this->setStatus('ok');

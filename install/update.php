@@ -48,74 +48,25 @@ try {
 
 	/*         * ************************MISE A JOUR********************************** */
 
-	try {
-		echo "Send begin of update event...";
-		jeedom::event('begin_update', true);
-		echo "OK\n";
-	} catch (Exception $e) {
-		if (init('force') != 1) {
-			throw $e;
-		} else {
-			echo '***ERROR***' . $e->getMessage();
-		}
-	}
-
-	try {
-		if (init('plugins', 1) == 1 && init('force') != 1) {
-			echo "Check update...";
-			update::checkAllUpdate('', false);
-			echo "OK\n";
-		}
-	} catch (Exception $e) {
-		if (init('force') != 1) {
-			throw $e;
-		} else {
-			echo '***ERROR***' . $e->getMessage();
-		}
-	}
-	echo "[PROGRESS][5]\n";
-	try {
-		echo "Check rights...";
-		if (method_exists('jeedom', 'cleanFileSystemRight')) {
-			jeedom::cleanFileSystemRight();
-		}
-		echo "OK\n";
-	} catch (Exception $e) {
-		echo '***ERROR***' . $e->getMessage();
-	}
-	if (init('backup::before') == 1 && init('force') != 1) {
-		try {
-			global $NO_CLOUD_BACKUP;
-			$NO_CLOUD_BACKUP = true;
-			jeedom::backup();
-		} catch (Exception $e) {
-			if (init('force') != 1) {
-				throw $e;
-			} else {
-				echo '***ERROR***' . $e->getMessage();
-			}
-		}
-		$backup_ok = true;
-	}
-	echo "[PROGRESS][10]\n";
-
-	echo "[PROGRESS][12]\n";
-
-	if (init('core', 1) == 1) {
+	$updateCore = init('core', 1) == 1;
+	$cibDir = null;
+	if ($updateCore) {
 		if (init('mode') == 'force') {
 			echo "/!\ Force update /!\ \n";
 		}
-		echo "[PROGRESS][15]\n";
+		echo "[PROGRESS][5]\n";
 		if (init('update::reapply') == '' && config::byKey('update::allowCore', 'core', 1) != 0) {
 			$tmp_dir = jeedom::getTmpFolder('install');
 			$tmp = $tmp_dir . '/jeedom_update.zip';
+			if (file_exists($tmp) && !unlink($tmp)) {
+				throw new Exception('Can not remove previous archive : ' . $tmp);
+			}
 			try {
-				if (config::byKey('core::repo::provider') == 'default') {
-					if (strpos(config::byKey('core::branch'), 'tag::') === 0) {
-						$url = 'https://github.com/jeedom/core/archive/refs/tags/' . str_replace('tag::', '', config::byKey('core::branch')) . '.zip';
-					} else {
-						$url = 'https://github.com/jeedom/core/archive/' . config::byKey('core::branch') . '.zip';
-					}
+				$provider = config::byKey('core::repo::provider');
+				if ($provider == 'default') {
+					$branch = config::byKey('core::branch');
+					$ref = strpos($branch, 'tag::') === 0 ? 'tags/' . substr($branch, strlen('tag::')) : 'heads/' . $branch;
+					$url = 'https://github.com/jeedom/core/archive/refs/' . $ref . '.zip';
 					echo "Download url : " . $url . "\n";
 					echo "Download in progress...";
 					if (!is_writable($tmp_dir)) {
@@ -124,41 +75,38 @@ try {
 					if (!is_writable($tmp_dir)) {
 						throw new Exception('Can not write : ' . $tmp . '. Please execute : sudo chmod 777 -R ' . $tmp_dir);
 					}
-					if (file_exists($tmp)) {
-						unlink($tmp);
-					}
-					exec('wget --progress=dot --dot=mega ' . $url . ' -O ' . $tmp);
+					exec('wget --progress=dot --dot=mega ' . escapeshellarg($url) . ' -O ' . escapeshellarg($tmp));
 				} else {
-					$class = 'repo_' . config::byKey('core::repo::provider');
+					$class = 'repo_' . $provider;
 					if (!class_exists($class)) {
 						throw new Exception('Unable to find repo class : ' . $class);
 					}
 					if (!method_exists($class, 'downloadCore')) {
 						throw new Exception('Unable to find method : ' . $class . '::downloadCore');
 					}
-					if (config::byKey(config::byKey('core::repo::provider') . '::enable') != 1) {
+					if (config::byKey($provider . '::enable') != 1) {
 						throw new Exception('Repo is disable : ' . $class);
 					}
 					$class::downloadCore($tmp);
 				}
-				echo "[PROGRESS][25]\n";
-				if (filesize($tmp) < 100) {
+				echo "[PROGRESS][15]\n";
+				if (!is_file($tmp) || filesize($tmp) < 100) {
 					throw new Exception('Download failed please retry later');
 				}
 				echo "OK\n";
 				echo "Cleaning folders...";
 				$cibDir = '/tmp/jeedom_unzip';
-				if (file_exists($cibDir)) {
-					rrmdir($cibDir);
+				if (file_exists($cibDir) && !rrmdir($cibDir)) {
+					throw new Exception('Can not clean temporary folder : ' . $cibDir);
 				}
 				echo "OK\n";
-				echo "[PROGRESS][30]\n";
+				echo "[PROGRESS][20]\n";
 				echo "Create temporary folder...";
 				if (!file_exists($cibDir) && !mkdir($cibDir, 0777, true)) {
 					throw new Exception('Can not write into  : ' . $cibDir . '.');
 				}
 				echo "OK\n";
-				echo "[PROGRESS][35]\n";
+				echo "[PROGRESS][25]\n";
 				echo "Unzip in progress...";
 				$zip = new ZipArchive;
 				$open = $zip->open($tmp);
@@ -174,7 +122,7 @@ try {
 				if (disk_free_space($cibDir) < 10) {
 					throw new Exception('Error no more free space on ' . $cibDir . '. Free space : ' . disk_free_space($cibDir));
 				}
-				echo "[PROGRESS][40]\n";
+				echo "[PROGRESS][30]\n";
 				if (!file_exists($cibDir . '/core')) {
 					$files = ls($cibDir, '*');
 					if (count($files) == 1 && file_exists($cibDir . '/' . $files[0] . 'core')) {
@@ -182,6 +130,57 @@ try {
 					}
 				}
 
+				checkCoreArchive($cibDir);
+			} catch (Exception $e) {
+				if (isset($cibDir)) {
+					rrmdir($cibDir);
+				}
+				if (is_file($tmp)) {
+					unlink($tmp);
+				}
+				throw $e;
+			}
+		}
+	}
+
+	try {
+		echo "Send begin of update event...";
+		jeedom::event('begin_update', true);
+		echo "OK\n";
+	} catch (Exception $e) {
+		if (init('force') != 1) {
+			throw $e;
+		} else {
+			echo '***ERROR***' . $e->getMessage();
+		}
+	}
+
+	if (init('plugins', 1) == 1 && init('force') != 1) {
+		echo "Check update...";
+		update::checkAllUpdate('', false);
+		echo "OK\n";
+	}
+	echo "[PROGRESS][35]\n";
+	try {
+		echo "Check rights...";
+		if (method_exists('jeedom', 'cleanFileSystemRight')) {
+			jeedom::cleanFileSystemRight();
+		}
+		echo "OK\n";
+	} catch (Exception $e) {
+		echo '***ERROR***' . $e->getMessage();
+	}
+	if (init('backup::before') == 1 && init('force') != 1) {
+		global $NO_CLOUD_BACKUP;
+		$NO_CLOUD_BACKUP = true;
+		jeedom::backup();
+		$backup_ok = true;
+	}
+	echo "[PROGRESS][40]\n";
+
+	if ($updateCore) {
+		if (isset($cibDir, $tmp_dir)) {
+			try {
 				if (init('preUpdate') == 1) {
 					echo "Update updater...";
 					rmove($cibDir . '/install/update.php', __DIR__ . '/update.php', false, array(), array('log' => true, 'ignoreFileSizeUnder' => 1));
@@ -413,4 +412,33 @@ function incrementVersion($_version) {
 		}
 	}
 	return $version[0] . '.' . $version[1] . '.' . $version[2];
+}
+
+function checkCoreArchive(string $_dir): void {
+	$versionFile = $_dir . '/core/config/version';
+	$version = is_file($versionFile) ? trim(file_get_contents($versionFile)) : '';
+	$manifest = $_dir . '/requirements.json';
+	$requirements = file_exists($manifest) ? is_json(file_get_contents($manifest), array()) : null;
+	if (method_exists('update', 'getCoreRequirementsError')) {
+		$error = update::getCoreRequirementsError($version, $requirements);
+		if ($error !== null) {
+			throw new Exception($error);
+		}
+		return;
+	}
+
+	// Pre-update from 4.6 only copies this script. Limit this transition to 4.7.
+	$os = parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW);
+	$minOsVersion = $requirements['minOsVersion'] ?? null;
+	$minPhpVersion = $requirements['minPhpVersion'] ?? null;
+	if (!preg_match('/^4\.7\.\d+$/D', $version) || ($requirements['distribution'] ?? '') !== 'debian'
+		|| !is_int($minOsVersion) || $minOsVersion < 1
+		|| !is_string($minPhpVersion) || !preg_match('/^[1-9]\d*\.\d+(?:\.\d+)?$/D', $minPhpVersion)
+		|| array_key_exists('minCoreVersion', $requirements)) {
+		throw new Exception(__('Installez d’abord une version compatible du Core 4.7.', __FILE__));
+	}
+	if (($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $minOsVersion
+		|| version_compare(PHP_VERSION, $minPhpVersion, '<')) {
+		throw new Exception(sprintf(__('Installez d’abord Debian %s et PHP %s minimum pour le Core 4.7.', __FILE__), $minOsVersion, $minPhpVersion));
+	}
 }
