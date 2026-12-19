@@ -189,18 +189,7 @@ try {
 	}
 
 	echo "Restoring database from backup...";
-	$connection = [
-		'--user=' . escapeshellarg($CONFIG['db']['username']),
-		'--password=' . escapeshellarg($CONFIG['db']['password']),
-	];
-	if (isset($CONFIG['db']['unix_socket'])) {
-		$connection[] = '--socket=' . escapeshellarg($CONFIG['db']['unix_socket']);
-	} elseif ($CONFIG['db']['host'] !== 'localhost' || $CONFIG['db']['port'] != 3306) {
-		$connection[] = '--host=' . escapeshellarg($CONFIG['db']['host']);
-		$connection[] = '--port=' . (int) $CONFIG['db']['port'];
-	}
-	$connection[] = escapeshellarg($CONFIG['db']['dbname']);
-	system('mysql ' . implode(' ', $connection) . ' < ' . escapeshellarg($dump), $rc);
+	system('mysql ' . system::getMysqlClientOptions($CONFIG['db']) . ' < ' . escapeshellarg($dump), $rc);
 	if ($rc !== 0) {
 		throw new RuntimeException('Unable to import the database (exit code ' . $rc . ').');
 	}

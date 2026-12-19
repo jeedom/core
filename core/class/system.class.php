@@ -222,6 +222,22 @@ class system {
 		return $lock;
 	}
 
+	/** Arguments shared by mysql, mysqldump and mysqlcheck. */
+	public static function getMysqlClientOptions(array $_db): string {
+		$connection = [
+			'--user=' . escapeshellarg($_db['username']),
+			'--password=' . escapeshellarg($_db['password']),
+		];
+		if (isset($_db['unix_socket'])) {
+			$connection[] = '--socket=' . escapeshellarg($_db['unix_socket']);
+		} elseif ($_db['host'] !== 'localhost' || $_db['port'] != 3306) {
+			$connection[] = '--host=' . escapeshellarg($_db['host']);
+			$connection[] = '--port=' . (int) $_db['port'];
+		}
+		$connection[] = escapeshellarg($_db['dbname']);
+		return implode(' ', $connection);
+	}
+
 	public static function php(string $arguments, bool $_sudo = false) {
 		if ($_sudo) {
 			return exec(self::getCmdSudo() . ' php ' . $arguments);
