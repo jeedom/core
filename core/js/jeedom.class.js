@@ -142,6 +142,9 @@ jeedom.init = function () {
         fontSize: '15px'
       }
     },
+    exporting: {
+      fallbackToExportServer: false
+    },
     jeedom: {
       opacityHigh: 0.85,
       opacityLow: 0.1
