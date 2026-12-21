@@ -977,7 +977,7 @@ class jeedom {
 			];
 			$process = proc_open(['/bin/sh', '-c', $command . ' <&3 3<&- &'], $descriptors, $pipes);
 			if (!is_resource($process) || proc_close($process) !== 0) {
-				throw new RuntimeException('Impossible de lancer l’opération de maintenance.');
+				throw new RuntimeException(__('Impossible de lancer l’opération de maintenance.', __FILE__));
 			}
 			return $tracking['id'] ?? null;
 		} finally {

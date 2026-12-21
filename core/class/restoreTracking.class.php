@@ -32,7 +32,7 @@ final class restoreTracking {
 
 	private static function discard(): void {
 		if (file_exists(self::RESULT) && !unlink(self::RESULT)) {
-			throw new RuntimeException('Impossible de réinitialiser le suivi de restauration.');
+			throw new RuntimeException('Cannot reset the restore status file.');
 		}
 	}
 
@@ -44,11 +44,11 @@ final class restoreTracking {
 		$header = json_encode(['id' => $id, 'hash' => hash('sha256', $token), 'expires' => time() + self::LIFETIME], JSON_THROW_ON_ERROR) . "\n";
 		$result = @fopen(self::RESULT, 'xe');
 		if ($result === false) {
-			throw new RuntimeException('Impossible de créer le suivi de restauration.');
+			throw new RuntimeException('Cannot create the restore status file.');
 		}
 		try {
 			if (fwrite($result, $header) !== strlen($header)) {
-				throw new RuntimeException('Impossible d’enregistrer le suivi de restauration.');
+				throw new RuntimeException('Cannot write the restore status file.');
 			}
 		} finally {
 			fclose($result);
