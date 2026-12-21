@@ -83,20 +83,27 @@ try {
 	}
 
 	$str_db_connexion = backupOperation::getMysqlClientOptions($CONFIG['db']);
-	$check_command = system::checkHasExec('mariadbcheck') ? 'mariadbcheck' : 'mysqlcheck';
-	if (system::checkHasExec($check_command)) {
-		$tables = DB::Prepare("SHOW TABLES", array(), DB::FETCH_TYPE_ALL);
+	$check_command = null;
+	foreach (['mariadb-check', 'mariadbcheck', 'mysqlcheck'] as $client) {
+		if (system::checkHasExec($client)) {
+			$check_command = $client;
+			break;
+		}
+	}
+	if ($check_command !== null) {
+		$tables = DB::Prepare('SHOW TABLES', [], DB::FETCH_TYPE_ALL, PDO::FETCH_COLUMN);
 		foreach ($tables as $table) {
-			$table = array_values($table)[0];
-			if ($table == 'event') {
+			if ($table === 'event') {
 				continue;
 			}
 			echo "Checking table " . $table . "...";
-			system($check_command . ' ' . $str_db_connexion . ' --auto-repair --silent --tables ' . escapeshellarg($table), $rc);
-			echo $rc === 0 ? "OK\n" : "WARNING: $check_command failed (exit code $rc)\n";
+			// Even with exit code 0, --silent can report a problem on either output stream.
+			$output = [];
+			exec($check_command . ' ' . $str_db_connexion . ' --auto-repair --silent --tables ' . escapeshellarg($table) . ' 2>&1', $output, $rc);
+			echo $rc === 0 && !$output ? "OK\n" : "WARNING: $check_command (exit code $rc) " . implode("\n", $output) . "\n";
 		}
 	} else {
-		echo "WARNING: skipping table checks, neither mariadbcheck nor mysqlcheck is available.\n";
+		echo "WARNING: skipping table checks, no MariaDB or MySQL check utility available.\n";
 	}
 
 	echo 'Backing up database...';
