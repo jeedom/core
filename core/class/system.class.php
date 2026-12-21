@@ -22,7 +22,7 @@ require_once __DIR__ . '/fileLock.class.php';
 
 class system {
 
-	private const PACKAGE_LOCK = __DIR__ . '/../../log/.packages';
+	private const PACKAGE_LOCK = '/.packages';
 	private const APT_HELPER = __DIR__ . '/../../resources/apt_wait.sh';
 
 	private static $_hasExec = array();
@@ -709,7 +709,7 @@ class system {
 		if ($_plugin !== '') {
 			plugin::validatePluginId($_plugin);
 		}
-		return self::PACKAGE_LOCK . ($_plugin === '' ? '' : '_' . $_plugin) . '.lock';
+		return fileLock::directory() . self::PACKAGE_LOCK . ($_plugin === '' ? '' : '_' . $_plugin) . '.lock';
 	}
 
 	// Garder le second argument pour les plugins existants. La durée ne détermine plus l'état.
@@ -718,7 +718,7 @@ class system {
 	}
 
 	public static function installPackageInProgress(string $_plugin = '', bool $_waitForApt = false): bool {
-		foreach (glob(self::PACKAGE_LOCK . '*.lock') ?: [] as $path) {
+		foreach (glob(fileLock::directory() . self::PACKAGE_LOCK . '*.lock') ?: [] as $path) {
 			if (fileLock::isPathLocked($path)) {
 				return true;
 			}
@@ -735,7 +735,7 @@ class system {
 		$busy = 'Une installation de dépendances est déjà en cours.';
 		// Un pré-install peut déjà démarrer un autre plugin pendant le passage de relais à atd.
 		$mode = ($_allowOther && getenv('JEEDOM_APT_BUDGET')) ? LOCK_EX : (LOCK_EX | LOCK_NB);
-		$launch = fileLock::acquire(__DIR__ . '/../../log/.package-start.lock', $mode, 'Verrou de lancement indisponible.', $busy);
+		$launch = fileLock::acquire(fileLock::directory() . '/.package-start.lock', $mode, 'Verrou de lancement indisponible.', $busy);
 		if (!$_allowOther && self::installPackageInProgress($_plugin, true)) {
 			throw new RuntimeException($busy, 409);
 		}

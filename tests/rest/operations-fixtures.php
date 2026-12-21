@@ -3,13 +3,18 @@
 // The standalone REST suites do not load the Core autoloader.
 require_once dirname(__DIR__, 2) . '/core/class/supportAccess.class.php';
 
-// L'installateur et ses verrous restent dans le répertoire temporaire de chaque suite.
+// Chaque suite a sa propre installation temporaire et ses propres verrous.
 function loadMaintenanceLocks(string $root): void {
     mkdir($root . '/core/class', 0700, true);
     mkdir($root . '/log');
     mkdir($root . '/install');
     copy(dirname(__DIR__, 2) . '/core/class/fileLock.class.php', $root . '/core/class/fileLock.class.php');
     require_once $root . '/core/class/fileLock.class.php';
+    $locks = fileLock::directory();
+    register_shutdown_function(static function () use ($locks) {
+        foreach (glob($locks . '/*.lock') ?: [] as $file) unlink($file);
+        rmdir($locks);
+    });
 }
 
 function fixtureRestToken(string $name): string {

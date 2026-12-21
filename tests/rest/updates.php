@@ -168,6 +168,9 @@ foreach ([4, 5, 6, 999] as $id) call('POST', '/updates/operations', 409, ['ids' 
 // L'arrêt brutal ne passe ni par un finally ni par une fonction de fin de script.
 $process = proc_open([PHP_BINARY, $root . '/install/update.php', 'hold'], [1 => ['pipe', 'w']], $pipes);
 check(fgets($pipes[1]) !== false && fileLock::isLocked('update'), 'Native worker did not acquire the update lock');
+rename($root . '/log', $root . '/previous-log');
+mkdir($root . '/log');
+check(fileLock::isLocked('update') && !fileLock::take('restore'), 'Replacing the log directory bypassed the update lock');
 proc_terminate($process, 9);
 fclose($pipes[1]);
 proc_close($process);
