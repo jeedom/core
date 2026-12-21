@@ -1027,12 +1027,9 @@ jeedomUtils.TOOLTIPSOPTIONS = {
       instance.reference.setAttribute('data-title', instance.reference.getAttribute('title'))
       instance.reference.removeAttribute('title')
     }
-    if (instance.reference.getAttribute('data-title') == '') {
-      return false
-    }
-    instance.setContent(jeedomUtils.sanitizeHTML(instance.reference.getAttribute('data-title')))
-    return true
+    instance.setContent(jeedomUtils.sanitizeHTML(instance.reference.getAttribute('data-title') || ''))
   },
+  onShow: instance => typeof instance.props.content !== 'string' || !!instance.props.content.trim(),
   lazy: false,
   onCreate: (instance) => {
     instance.reference.addClass('tippied')
