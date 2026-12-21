@@ -55,12 +55,12 @@ final class restoreTracking {
 		$path = $directory . '/' . $id;
 		$result = @fopen($path, 'x+e');
 		if ($result === false) {
-			throw new RuntimeException('Impossible de créer le suivi de restauration.');
+			throw new RuntimeException('Cannot create the restore status file.');
 		}
 		if (!fileLock::lock($result, LOCK_EX | LOCK_NB) || @fwrite($result, $header) !== strlen($header) || !@fflush($result)) {
 			fclose($result);
 			@unlink($path);
-			throw new RuntimeException('Impossible d’enregistrer le suivi de restauration.');
+			throw new RuntimeException('Cannot write the restore status file.');
 		}
 		// Le lanceur hérite du verrou et écrit le résultat à la suite de cet en-tête.
 		return ['id' => $id, 'token' => $token, 'expires' => $expires, 'result' => $result];
@@ -126,7 +126,7 @@ final class restoreTracking {
 			}
 		}
 		if ($create) {
-			throw new RuntimeException('Répertoire de suivi de restauration indisponible.');
+			throw new RuntimeException('Restore status directory unavailable.');
 		}
 		return null;
 	}

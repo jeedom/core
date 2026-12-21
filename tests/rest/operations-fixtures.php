@@ -3,6 +3,8 @@
 // The standalone REST suites do not load the Core autoloader.
 require_once dirname(__DIR__, 2) . '/core/class/supportAccess.class.php';
 
+function __(string $text, string $file): string { return $text; }
+
 // Chaque suite a sa propre installation temporaire et ses propres verrous.
 function loadMaintenanceLocks(string $root): void {
     mkdir($root . '/core/class', 0700, true);

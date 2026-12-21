@@ -806,7 +806,7 @@ class plugin {
 		return update::withPluginMutation(static function () use ($pluginId, $action, $wait) {
 			self::validatePluginId($pluginId);
 			return fileLock::withPath(jeedom::getTmpFolder('plugin-installations') . '/' . $pluginId . '.lock', $action,
-				$wait ? LOCK_EX : LOCK_EX | LOCK_NB, 'Impossible de verrouiller le plugin.', 'Une opération sur ce plugin est déjà en cours.');
+				$wait ? LOCK_EX : LOCK_EX | LOCK_NB, __('Impossible de verrouiller le plugin.', __FILE__), __('Une opération sur ce plugin est déjà en cours.', __FILE__));
 		}, $wait);
 	}
 
@@ -1016,7 +1016,7 @@ class plugin {
 		if (!is_dir($directory) && !@mkdir($directory, 0700) && !is_dir($directory)) {
 			throw new RuntimeException('Impossible de créer le stockage des accès des démons.');
 		}
-		return fileLock::withPath($path . '.lock', $operation, LOCK_EX, 'Impossible de verrouiller l’accès du démon.');
+		return fileLock::withPath($path . '.lock', $operation, LOCK_EX, __('Impossible de verrouiller l’accès du démon.', __FILE__));
 	}
 
 	private static function deleteDaemonCredential(string $path): void {

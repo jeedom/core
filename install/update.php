@@ -29,7 +29,7 @@ if (is_file(__DIR__ . '/../core/class/fileLock.class.php')) {
 	// L’ancien Core n’a pas encore fileLock. Le dossier install reste en place.
 	$updateLock = @fopen(__DIR__, 're');
 	if (!$updateLock || !flock($updateLock, LOCK_EX | LOCK_NB)) {
-		throw new RuntimeException('Verrou de mise à jour indisponible.');
+		throw new RuntimeException('Update lock unavailable.');
 	}
 }
 

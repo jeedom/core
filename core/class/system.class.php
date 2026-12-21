@@ -732,15 +732,15 @@ class system {
 
 	/** @return resource Réserver le lancement avant de toucher au démon, au journal ou au script. */
 	public static function reservePackageInstallation(string $_plugin, bool $_allowOther = false) {
-		$busy = 'Une installation de dépendances est déjà en cours.';
+		$busy = __('Une installation de dépendances est déjà en cours.', __FILE__);
 		// Un pré-install peut déjà démarrer un autre plugin pendant le passage de relais à atd.
 		$mode = ($_allowOther && getenv('JEEDOM_APT_BUDGET')) ? LOCK_EX : (LOCK_EX | LOCK_NB);
-		$launch = fileLock::acquire(fileLock::directory() . '/.package-start.lock', $mode, 'Verrou de lancement indisponible.', $busy);
+		$launch = fileLock::acquire(fileLock::directory() . '/.package-start.lock', $mode, __('Verrou de lancement indisponible.', __FILE__), $busy);
 		if (!$_allowOther && self::installPackageInProgress($_plugin, true)) {
 			throw new RuntimeException($busy, 409);
 		}
 		// Créer le fichier avec le compte appelant avant le passage par sudo ou atd.
-		fclose(fileLock::acquire(self::packageLockPath($_plugin), LOCK_SH | LOCK_NB, 'Verrou des dépendances indisponible.', $busy));
+		fclose(fileLock::acquire(self::packageLockPath($_plugin), LOCK_SH | LOCK_NB, __('Verrou des dépendances indisponible.', __FILE__), $busy));
 		return $launch;
 	}
 
@@ -761,15 +761,15 @@ class system {
 				fclose($_launch);
 				$process = proc_open($command, [2 => ['redirect', 1], 3 => $lock], $pipes);
 				if (!is_resource($process)) {
-					throw new RuntimeException('Impossible de démarrer l’installation des dépendances.', 503);
+					throw new RuntimeException(__('Impossible de démarrer l’installation des dépendances.', __FILE__), 503);
 				}
 				$temporary = false; // Le lanceur nettoie le script même si PHP est arrêté.
 				$status = proc_close($process);
 				if ($status === 75) {
-					throw new Exception('APT occupé après 10 minutes d’attente cumulée. Relancez l’installation plus tard.');
+					throw new Exception(__('APT occupé après 10 minutes d’attente cumulée. Relancez l’installation plus tard.', __FILE__));
 				}
 				if ($status !== 0) {
-					throw new Exception('Échec de l’installation des dépendances.');
+					throw new Exception(__('Échec de l’installation des dépendances.', __FILE__));
 				}
 				return;
 			}
@@ -793,14 +793,14 @@ class system {
 			file_put_contents($_log, __('Le service atd ne répond pas : installation lancée sans at.', __FILE__) . "\n", FILE_APPEND);
 		}
 		if (!file_exists($_log) && !touch($_log)) {
-			throw new RuntimeException('Impossible de créer le journal des dépendances.', 503);
+			throw new RuntimeException(__('Impossible de créer le journal des dépendances.', __FILE__), 503);
 		}
 
 		// atd ne transmet pas les descripteurs du lanceur. La tâche retire le témoin sous
 		// verrou, avant toute exécution. Une tâche annulée ne pourra pas démarrer en retard.
 		$pending = tempnam('/tmp', 'jeedom_package_start_');
 		if ($pending === false) {
-			throw new RuntimeException('Impossible de préparer le lancement des dépendances.');
+			throw new RuntimeException(__('Impossible de préparer le lancement des dépendances.', __FILE__));
 		}
 		$run = 'exec >> ' . escapeshellarg($_log) . ' 2>&1 && rm -- ' . escapeshellarg($pending) . ' 2>/dev/null && exec ' . $_command;
 		// Le verrou reste dans flock et ne fuit pas dans les démons lancés par le plugin.
@@ -819,7 +819,7 @@ class system {
 			usleep(20000);
 		}
 		if (file_exists($pending) && @unlink($pending)) {
-			throw new RuntimeException('Impossible de démarrer l’installation des dépendances.', 503);
+			throw new RuntimeException(__('Impossible de démarrer l’installation des dépendances.', __FILE__), 503);
 		}
 		fclose($_launch);
 	}

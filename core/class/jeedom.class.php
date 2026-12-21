@@ -993,7 +993,7 @@ class jeedom {
 			log::clear($_action);
 			$process = proc_open(['/bin/sh', '-c', '(' . $background . ') &'], $descriptors, $pipes);
 			if (!is_resource($process) || proc_close($process) !== 0) {
-				throw new RuntimeException('Impossible de lancer l’opération de maintenance.');
+				throw new RuntimeException(__('Impossible de lancer l’opération de maintenance.', __FILE__));
 			}
 			if ($tracking !== null) {
 				return ['id' => $tracking['id'], 'token' => $tracking['token'], 'expires' => $tracking['expires']];
@@ -2079,7 +2079,7 @@ class jeedom {
 					cache::delete('jeedom_benchmark');
 				}
 			}
-		}, LOCK_EX | LOCK_NB, 'Verrou du benchmark indisponible.', 'Un benchmark est déjà en cours.');
+		}, LOCK_EX | LOCK_NB, __('Verrou du benchmark indisponible.', __FILE__), __('Un benchmark est déjà en cours.', __FILE__));
 	}
 
 	private static function runBenchmark(): array {

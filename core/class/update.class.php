@@ -414,8 +414,9 @@ class update {
 			try {
 				system::php(escapeshellarg(__DIR__ . '/../php/jeeRestUpdate.php') . ' ' . escapeshellarg($operation['id']) . ' > /dev/null 2>&1 &');
 			} catch (Throwable $e) {
-				self::failOperation($operation, 'Impossible de lancer la mise à jour.');
-				throw new RuntimeException('Impossible de lancer la mise à jour.', 503);
+				$message = __('Impossible de lancer la mise à jour.', __FILE__);
+				self::failOperation($operation, $message);
+				throw new RuntimeException($message, 503);
 			}
 			return self::publicOperation($operation);
 		});
@@ -624,13 +625,13 @@ class update {
 	private static function assertNoInstallations(): void {
 		foreach (queue::all() as $queue) {
 			if ($queue->getClass() === plugin::class && $queue->getFunction() === 'executeInstallation'
-				&& !in_array($queue->getState(), array('error', 'Not found'), true)) throw new RuntimeException('Une installation de plugin est déjà en cours.', 409);
+				&& !in_array($queue->getState(), array('error', 'Not found'), true)) throw new RuntimeException(__('Une installation de plugin est déjà en cours.', __FILE__), 409);
 		}
 	}
 
 	private static function assertOperationIdle(): void {
 		$last = self::latestOperation();
-		if (($last !== null && in_array($last['state'], array('queued', 'running'), true)) || fileLock::isLocked('update')) throw new RuntimeException('Une mise à jour est déjà en cours.', 409);
+		if (($last !== null && in_array($last['state'], array('queued', 'running'), true)) || fileLock::isLocked('update')) throw new RuntimeException(__('Une mise à jour est déjà en cours.', __FILE__), 409);
 	}
 
 	private static function readOperation(): ?array {
@@ -668,7 +669,8 @@ class update {
 	}
 
 	private static function withOperationLock(string $name, callable $action, int $mode = LOCK_EX | LOCK_NB) {
-		return fileLock::withPath(jeedom::getTmpFolder('rest-updates') . '/' . $name . '.lock', $action, $mode, 'Verrou de mise à jour indisponible.');
+		return fileLock::withPath(jeedom::getTmpFolder('rest-updates') . '/' . $name . '.lock', $action, $mode,
+			__('Verrou de mise à jour indisponible.', __FILE__), __('Une opération est déjà en cours.', __FILE__));
 	}
 
 	/*     * *********************Méthodes d'instance************************* */

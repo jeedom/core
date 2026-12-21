@@ -23,7 +23,7 @@
  */
 final class fileLock {
 	private const MAINTENANCE = ['backup', 'restore', 'update', 'install'];
-	private const BUSY = 'Une sauvegarde, une restauration, une installation ou une mise à jour est déjà en cours.';
+	private const BUSY = 'A backup, restore, installation or update is already in progress.';
 	private static $locks = [];
 
 	/** La base de données peut être indisponible. Apache, sudo et atd doivent voir les mêmes fichiers. */
@@ -45,18 +45,18 @@ final class fileLock {
 		}
 		// Refuser les liens et les dossiers créés par un autre utilisateur dans /tmp.
 		if (!$stat || ($stat['mode'] & 0170000) !== 0040000 || $stat['uid'] !== $owner) {
-			throw new RuntimeException('Répertoire des verrous indisponible.', 503);
+			throw new RuntimeException('Lock directory unavailable.', 503);
 		}
 		// Les anciennes images Docker modifient récursivement les droits de /tmp au démarrage.
 		if (($stat['mode'] & 0777) !== 0700 && !@chmod($directory, 0700)) {
-			throw new RuntimeException('Impossible de protéger le répertoire des verrous.', 503);
+			throw new RuntimeException('Cannot secure the lock directory.', 503);
 		}
 		return $directory;
 	}
 
 	private static function path(string $name, bool $create = true): string {
 		if (!preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,190}\z/', $name)) {
-			throw new InvalidArgumentException('Nom de verrou invalide.');
+			throw new InvalidArgumentException('Invalid lock name.');
 		}
 		return self::directory($create) . '/' . $name . '.lock';
 	}
@@ -123,17 +123,33 @@ final class fileLock {
 
 	/** @return resource */
 	private static function acquireMaintenance(string $name, int $mode = LOCK_EX) {
-		return self::acquire(self::path($name), $mode | LOCK_NB, 'Verrou de maintenance indisponible.', self::BUSY);
+		return self::acquire(self::path($name), $mode | LOCK_NB, 'Maintenance lock unavailable.', self::BUSY);
 	}
 
 	/** @return resource Réserver le lancement avant de vider le journal ou de créer le processus. */
 	public static function reserveMaintenance(bool $restart = false) {
-		$gate = self::startLock();
-		if ($restart) {
-			self::release('update');
+		try {
+			$gate = self::startLock();
+			if ($restart) {
+				self::release('update');
+			}
+			fclose(self::acquireMaintenance('maintenance', LOCK_SH));
+			return $gate;
+		} catch (RuntimeException $error) {
+			unset($gate);
+			// Traduire uniquement pour le lanceur. La base peut être absente pendant la restauration.
+			if (!function_exists('__')) {
+				throw $error;
+			}
+			try {
+				$message = $error->getCode() === 409
+					? __('Une sauvegarde, une restauration, une installation ou une mise à jour est déjà en cours.', __FILE__)
+					: __('Impossible de verrouiller les opérations de maintenance.', __FILE__);
+			} catch (Throwable $ignored) {
+				throw $error;
+			}
+			throw new RuntimeException($message, $error->getCode(), $error);
 		}
-		fclose(self::acquireMaintenance('maintenance', LOCK_SH));
-		return $gate;
 	}
 
 	/** @return resource Le script reprend la réservation transmise sur stdin, même derrière sudo. */
@@ -142,7 +158,7 @@ final class fileLock {
 		$input = defined('STDIN') && is_resource(STDIN) ? fstat(STDIN) : false;
 		$file = @stat($start);
 		if (!$input || !$file || $input['dev'] !== $file['dev'] || $input['ino'] !== $file['ino']) {
-			return self::acquire($start, LOCK_EX | LOCK_NB, 'Verrou de lancement indisponible.', self::BUSY);
+			return self::acquire($start, LOCK_EX | LOCK_NB, 'Startup lock unavailable.', self::BUSY);
 		}
 		if (!self::lock(STDIN, LOCK_EX | LOCK_NB)) {
 			throw new RuntimeException(self::BUSY, 409);
@@ -181,7 +197,7 @@ final class fileLock {
 	}
 
 	/** @return resource */
-	public static function acquire(string $path, int $mode = LOCK_EX, string $error = 'Verrou indisponible.', string $busy = 'Une opération est déjà en cours.') {
+	public static function acquire(string $path, int $mode = LOCK_EX, string $error = 'Lock unavailable.', string $busy = 'An operation is already in progress.') {
 		// Une lecture d'état prend brièvement un verrou partagé. Ne patienter que
 		// dans ce cas, jamais quand une autre opération détient le verrou exclusif.
 		for ($attempt = 0; ; $attempt++) {
@@ -196,7 +212,7 @@ final class fileLock {
 		}
 	}
 
-	public static function withPath(string $path, callable $action, int $mode = LOCK_EX, string $error = 'Verrou indisponible.', string $busy = 'Une opération est déjà en cours.') {
+	public static function withPath(string $path, callable $action, int $mode = LOCK_EX, string $error = 'Lock unavailable.', string $busy = 'An operation is already in progress.') {
 		$lock = self::acquire($path, $mode, $error, $busy);
 		try {
 			return $action();
