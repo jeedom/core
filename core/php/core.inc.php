@@ -17,8 +17,8 @@
 */
 // Les premières traductions lisent déjà la table config, avant l'enregistrement de l'autoloader.
 if (PHP_SAPI !== 'cli' && substr($_SERVER['SCRIPT_FILENAME'] ?? '', -9) === '.ajax.php') {
-	require_once __DIR__ . '/../class/maintenanceLock.class.php';
-	if (maintenanceLock::running('restore')) {
+	require_once __DIR__ . '/../class/fileLock.class.php';
+	if (fileLock::isLocked('restore')) {
 		require_once __DIR__ . '/../class/ajax.class.php';
 		http_response_code(503);
 		header('Content-Type: application/json');

@@ -16,14 +16,14 @@
 * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
 */
 
-require_once __DIR__ . '/maintenanceLock.class.php';
+require_once __DIR__ . '/fileLock.class.php';
 require_once __DIR__ . '/progressLog.class.php';
 
 /** Suivi sans base ni session. Le verrou de lancement sérialise le remplacement du fichier. */
 final class restoreTracking {
 	/** Conserver le suivi web lors de la restauration d'une ancienne archive. */
 	public const FILES = [
-		'restoring.php', 'core/class/fileLock.class.php', 'core/class/maintenanceLock.class.php',
+		'restoring.php', 'core/class/fileLock.class.php',
 		'core/class/restoreTracking.class.php', 'core/class/progressLog.class.php',
 	];
 
@@ -32,7 +32,7 @@ final class restoreTracking {
 
 	private static function discard(): void {
 		if (file_exists(self::RESULT) && !unlink(self::RESULT)) {
-			throw new RuntimeException('Impossible de réinitialiser le suivi de restauration.');
+			throw new RuntimeException('Cannot reset the restore status file.');
 		}
 	}
 
@@ -44,11 +44,11 @@ final class restoreTracking {
 		$header = json_encode(['id' => $id, 'hash' => hash('sha256', $token), 'expires' => time() + self::LIFETIME], JSON_THROW_ON_ERROR) . "\n";
 		$result = @fopen(self::RESULT, 'xe');
 		if ($result === false) {
-			throw new RuntimeException('Impossible de créer le suivi de restauration.');
+			throw new RuntimeException('Cannot create the restore status file.');
 		}
 		try {
 			if (fwrite($result, $header) !== strlen($header)) {
-				throw new RuntimeException('Impossible d’enregistrer le suivi de restauration.');
+				throw new RuntimeException('Cannot write the restore status file.');
 			}
 		} finally {
 			fclose($result);
@@ -87,7 +87,7 @@ final class restoreTracking {
 		}
 		try {
 			// La réservation précède la prise du verrou du script, sans intervalle entre les deux.
-			$running = maintenanceLock::starting() || maintenanceLock::running('restore');
+			$running = fileLock::isLocked('maintenance-start') || fileLock::isLocked('restore');
 			$metadata = json_decode((string) fgets($result, 256), true);
 			if (!is_int($metadata['expires'] ?? null) || $metadata['expires'] <= time()
 				|| ($operation !== null && $operation !== ($metadata['id'] ?? null))

@@ -23,7 +23,7 @@ require_once dirname(__DIR__) . '/core/php/console.php';
 require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
 require_once dirname(__DIR__) . '/core/class/restoreTracking.class.php';
 
-$backupLock = maintenanceLock::start('restore');
+fileLock::takeOrFail('restore');
 $backupDump = null;
 
 echo "[START RESTORE]\n";
@@ -106,9 +106,6 @@ try {
 		'/vendor',
 		$backupPath,
 	);
-	if (isset($_GET['restoreTracking'])) {
-		$excludes = array_merge($excludes, restoreTracking::FILES);
-	}
 	$exclude = '';
 	foreach ($excludes as $folder) {
 		$exclude .= ' --exclude=' . escapeshellarg($folder);
@@ -116,12 +113,13 @@ try {
 	// Older archives contain scripts without the lock. Install them only after a successful restore.
 	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
 	$deferred = [
-		'index.php', 'install/backup.php', 'install/restore.php', 'core/php/core.inc.php',
-		'core/class/ajax.class.php', 'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
+		'index.php', 'install/backup.php', 'install/restore.php', 'install/update.php', 'install/install.php',
+		'core/php/core.inc.php', 'core/class/ajax.class.php',
+		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
+		...restoreTracking::FILES,
 	];
-	if (!isset($_GET['restoreTracking'])) {
-		$deferred = array_merge($deferred, restoreTracking::FILES);
-	}
+	$versionFile = $jeedom_dir . '/core/config/version';
+	$currentVersion = trim((string) @file_get_contents($versionFile));
 	foreach ($deferred as $file) {
 		$pending = $prefix . basename($file);
 		$pendingFiles[$jeedom_dir . '/' . $pending] = $jeedom_dir . '/' . $file;
@@ -130,6 +128,17 @@ try {
 	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar xfz ' . escapeshellarg($backup) . $exclude, $rc);
 	if ($rc !== 0) {
 		throw new RuntimeException('Unable to unpack the backup (exit code ' . $rc . ').');
+	}
+	// The browser keeps polling the current tracking files. An older archive would replace them
+	// with an incompatible version, so keep them. A newer archive needs its own to match the Core.
+	if (isset($_GET['restoreTracking']) && version_compare(trim((string) @file_get_contents($versionFile)), $currentVersion, '<')) {
+		foreach (restoreTracking::FILES as $file) {
+			$pending = array_search($jeedom_dir . '/' . $file, $pendingFiles, true);
+			if ($pending !== false) {
+				@unlink($pending);
+				unset($pendingFiles[$pending]);
+			}
+		}
 	}
 	if (!is_file($backupDump) || is_link($backupDump) || !is_readable($backupDump)) {
 		throw new RuntimeException('Missing or empty DB_backup.sql.');
@@ -274,5 +283,5 @@ try {
 		fwrite($restoreResult, $restored ? 'success' : 'failed');
 		fclose($restoreResult);
 	}
-	backupOperation::finish($backupLock, $backupDump);
+	backupOperation::finish('restore', $backupDump);
 }

@@ -32,12 +32,11 @@ final class backupOperation {
 		return $dump;
 	}
 
-	/** @param resource $_lock */
-	public static function finish($_lock, ?string $_dump) {
+	public static function finish(string $_action, ?string $_dump) {
 		if ($_dump === self::DUMP_FILE && (is_file($_dump) || is_link($_dump))) {
 			unlink($_dump);
 		}
-		fclose($_lock);
+		fileLock::release($_action);
 	}
 
 	/** Arguments shared by mysql, mysqldump and mysqlcheck. */

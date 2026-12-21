@@ -146,7 +146,8 @@ fi
 
 echo 'All init complete'
 chmod 777 /dev/tty*
-chmod 777 -R /tmp
+# Préserver les permissions des répertoires privés, dont les verrous Jeedom.
+chmod 1777 /tmp
 chmod 755 -R ${WEBSERVER_HOME}
 chown -R www-data:www-data ${WEBSERVER_HOME}
 

@@ -117,7 +117,7 @@ class event {
 				sleep(round($waitTime));
 			}
 			// A restore may have started while this request was waiting for events.
-			if (maintenanceLock::running('restore')) {
+			if (fileLock::isLocked('restore')) {
 				break;
 			}
 			$return = self::filterEvent(self::changesSince($_datetime), $_filter);

@@ -21,6 +21,9 @@
 
 require_once dirname(__DIR__) . '/core/php/console.php';
 
+require_once __DIR__ . '/../core/class/fileLock.class.php';
+fileLock::takeOrFail('update');
+
 set_time_limit(1800);
 echo "[START UPDATE]\n";
 $starttime = strtotime('now');
@@ -32,16 +35,6 @@ try {
 	require_once __DIR__ . '/../core/php/core.inc.php';
 
 	echo "[PROGRESS][1]\n";
-	if (count(system::ps('install/update.php', 'sudo')) > 1) {
-		echo "Update in progress. I will wait 10s\n";
-		sleep(10);
-		if (count(system::ps('install/update.php', 'sudo')) > 1) {
-			echo "Update in progress. You need to wait before update\n";
-			json_encode(system::ps('install/update.php', 'sudo')) . "\n";
-			echo "[END UPDATE]\n";
-			die();
-		}
-	}
 	echo "****Update from " . jeedom::version() . " (" . date('Y-m-d H:i:s') . ")****\n";
 	echo "Parameters : " . json_encode($_GET) . "\n";
 	$curentVersion = config::byKey('version');
@@ -182,20 +175,6 @@ try {
 					}
 				}
 
-				if (init('preUpdate') == 1) {
-					echo "Update updater...";
-					rmove($cibDir . '/install/update.php', __DIR__ . '/update.php', false, array(), array('log' => true, 'ignoreFileSizeUnder' => 1));
-					echo "OK\n";
-					echo "Remove temporary files...";
-					rrmdir($tmp_dir);
-					echo "OK\n";
-					echo "Wait 10s before relaunch update\n";
-					sleep(10);
-					$_GET['preUpdate'] = 0;
-					jeedom::update($_GET);
-					echo "[PROGRESS][100]\n";
-					die();
-				}
 				try {
 					echo 'Clean temporary files (tmp)...';
 					shell_exec('rm -rf ' . __DIR__ . '/../install/update/*');
@@ -394,6 +373,7 @@ try {
 }
 echo "Update duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END UPDATE SUCCESS]\n";
+fileLock::release('update');
 
 function incrementVersion($_version) {
 	$version = explode('.', $_version);

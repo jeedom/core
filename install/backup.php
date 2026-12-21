@@ -21,9 +21,9 @@
 
 require_once dirname(__DIR__) . '/core/php/console.php';
 require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
-require_once dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
+require_once dirname(__DIR__) . '/core/class/fileLock.class.php';
 
-$backupLock = maintenanceLock::start('backup');
+fileLock::takeOrFail('backup');
 $backupDump = null;
 
 echo "[START BACKUP]\n";
@@ -174,6 +174,8 @@ try {
 	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar cfz ' . escapeshellarg($backup_fullname) . $exclude . ' . > /dev/null', $rc);
 	// GNU tar returns 1 for files changed during the backup and 2 for a fatal error.
 	if ($rc > 1) {
+		// A truncated archive would be listed and picked as the latest backup.
+		@unlink($backup_fullname);
 		throw new RuntimeException('Unable to create the backup (exit code ' . $rc . ').');
 	}
 	echo "OK" . "\n";
@@ -269,7 +271,7 @@ try {
 	echo "[END BACKUP ERROR]\n";
 	throw $e;
 } finally {
-	backupOperation::finish($backupLock, $backupDump);
+	backupOperation::finish('backup', $backupDump);
 }
 
 function updateOlderFile(array &$older, string $filePath) {
