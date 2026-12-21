@@ -298,13 +298,13 @@ Voici donc les différentes options disponibles :
 
 La liste des IP bannies se trouve au bas de cette page. Vous y trouverez l’IP, la date de bannissement et la date de fin de bannissement programmée.
 
-## Onglet Mise à jour/Market
+## Onglet Mises à jour/Market
 
 ### Mise à jour de Jeedom
 
 - **Source de mise à jour** : Choisissez la source de mise à jour du core de Jeedom.
 - **Version du core** : Version du core à récupérer.
-- **Vérifier automatiquement s’il y a des mises à jour** : Indique s’il faut chercher automatiquement s'il y a de nouvelles mises à jour (attention pour éviter de surcharger le Market, l’heure de vérification peut changer).
+- L’option **Vérification automatique des mises à jour** permet de rechercher les nouvelles versions du Core et des plugins. L’heure de vérification peut varier pour répartir les demandes au Market. Vous choisissez ensuite les mises à jour à installer dans le **Centre de mise à jour**.
 
 ### Les dépôts
 
@@ -327,9 +327,10 @@ Dépôt servant à relier Jeedom à Github.
 
 Dépôt servant à relier Jeedom au Market, il est vivement conseillé d’utiliser ce dépôt. Attention : toute demande de support pourra être refusée si vous utilisez un autre dépôt que celui-ci.
 
-- **Adresse** : Adresse du Market.(https://market.jeedom.com).
-- **Nom d’utilisateur** : Votre nom d’utilisateur sur le Market.
-- **Mot de passe** : Votre mot de passe du Market.
+Après le passage de Jeedom 4.6 à 4.7, cliquez sur **Se connecter au Market** et saisissez vos identifiants Market. Vérifiez que l’état passe à **Connecté** et que le compte affiché est le bon.
+
+Le mot de passe de vos sauvegardes cloud reste distinct de celui du compte Market.
+
 - **[Backup cloud] Nom** : Nom de votre backup cloud (attention doit être unique pour chaque Jeedom sous risque qu'ils s'écrasent entre eux).
 - **[Backup cloud] Mot de passe** : Mot de passe du backup cloud. IMPORTANT vous ne devez surtout pas le perdre, il n'y a aucun moyen de le récupérer. Sans celui-ci vous ne pourrez plus restaurer votre Jeedom.
 - **[Backup cloud] Fréquence backup full** : Fréquence du backup cloud full. Un backup full est plus long qu'un incrémental (qui n'envoie que les différences). Il est recommandé d'en faire 1 par mois.
@@ -414,6 +415,14 @@ Pour chaque clé API de plugin vous pouvez leur interdire les méthodes core (g�
 >
 > Cet onglet est réservé aux experts.
 > Si vous modifiez Jeedom avec l’une de ces deux solutions, le support peut refuser de vous aider.
+
+### Mises à jour de sécurité Debian
+
+Dans Jeedom 4.7, cliquez sur **Activer** pour que Debian installe automatiquement ses correctifs de sécurité. Cette option nécessite Debian avec systemd et sudo. Elle est absente dans les conteneurs Docker et LXC, même si la page Santé indique **DIY**.
+
+Le premier passage a généralement lieu dans les 24 heures suivant l’activation. D’ici là, **Aucun passage enregistré** peut s’afficher. Le bouton **Actualiser** relit l’état et la date du dernier passage sans lancer d’installation.
+
+Si Jeedom indique qu’un redémarrage de la box est nécessaire, redémarrez la machine. Un redémarrage de Jeedom seul ne suffit pas. Si Debian gérait déjà les mises à jour automatiques, Jeedom conserve la configuration existante, qui peut inclure d’autres dépôts.
 
 ### Vérifications Système
 
