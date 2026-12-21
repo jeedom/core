@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../../core/php/core.inc.php';
 
 // Migration: install packages for Debian 13 compatibility
-// The updater only echoes the last line of stdout. Keep lock waits and APT errors visible.
+// The 4.6 updater only echoes the last line of stdout. Keep lock waits and APT errors visible.
 // "run" holds the APT daily lock for both steps. The lists may be too old for the mirror,
 // but a broken third-party source must not prevent the installation.
 $apt = escapeshellarg(__DIR__ . '/../../resources/apt_wait.sh');
