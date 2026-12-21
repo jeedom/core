@@ -127,12 +127,9 @@ final class fileLock {
 	}
 
 	/** @return resource Réserver le lancement avant de vider le journal ou de créer le processus. */
-	public static function reserveMaintenance(bool $restart = false) {
+	public static function reserveMaintenance() {
 		try {
 			$gate = self::startLock();
-			if ($restart) {
-				self::release('update');
-			}
 			fclose(self::acquireMaintenance('maintenance', LOCK_SH));
 			return $gate;
 		} catch (RuntimeException $error) {

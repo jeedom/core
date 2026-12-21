@@ -21,17 +21,8 @@
 
 require_once dirname(__DIR__) . '/core/php/console.php';
 
-// Un ancien Core peut avoir remplacé uniquement ce script lors du pre-update.
-if (is_file(__DIR__ . '/../core/class/fileLock.class.php')) {
-	require_once __DIR__ . '/../core/class/fileLock.class.php';
-	fileLock::takeOrFail('update');
-} else {
-	// L’ancien Core n’a pas encore fileLock. Le dossier install reste en place.
-	$updateLock = @fopen(__DIR__, 're');
-	if (!$updateLock || !flock($updateLock, LOCK_EX | LOCK_NB)) {
-		throw new RuntimeException('Update lock unavailable.');
-	}
-}
+require_once __DIR__ . '/../core/class/fileLock.class.php';
+fileLock::takeOrFail('update');
 
 set_time_limit(1800);
 echo "[START UPDATE]\n";
@@ -184,25 +175,6 @@ try {
 					}
 				}
 
-				if (init('preUpdate') == 1) {
-					echo "Update updater...";
-					rmove($cibDir . '/install/update.php', __DIR__ . '/update.php', false, array(), array('log' => true, 'ignoreFileSizeUnder' => 1));
-					echo "OK\n";
-					echo "Remove temporary files...";
-					rrmdir($tmp_dir);
-					echo "OK\n";
-					echo "Wait 10s before relaunch update\n";
-					sleep(10);
-					$_GET['preUpdate'] = 0;
-					if (isset($updateLock)) {
-						fclose($updateLock);
-					} else {
-						fileLock::release('update');
-					}
-					jeedom::update($_GET);
-					echo "[PROGRESS][100]\n";
-					die();
-				}
 				try {
 					echo 'Clean temporary files (tmp)...';
 					shell_exec('rm -rf ' . __DIR__ . '/../install/update/*');
@@ -401,11 +373,7 @@ try {
 }
 echo "Update duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END UPDATE SUCCESS]\n";
-if (isset($updateLock)) {
-	fclose($updateLock);
-} else {
-	fileLock::release('update');
-}
+fileLock::release('update');
 
 function incrementVersion($_version) {
 	$version = explode('.', $_version);
