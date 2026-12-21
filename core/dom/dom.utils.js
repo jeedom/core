@@ -639,6 +639,10 @@ domUtils.ajax = function(_params) {
     })
       .then(response => {
         if (!response.ok) {
+          // Conserver l'erreur JSON de Jeedom sans rejouer les actions pendant une restauration.
+          if (isJson && response.status === 503 && response.headers.has('X-Jeedom-Restore')) {
+            return response.json()
+          }
           if (_params.global) domUtils.DOMloading -= 1
           throw response
         }

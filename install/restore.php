@@ -116,7 +116,7 @@ try {
 	// Older archives contain scripts without the lock. Install them only after a successful restore.
 	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
 	$deferred = [
-		'index.php', 'install/backup.php', 'install/restore.php',
+		'index.php', 'install/backup.php', 'install/restore.php', 'core/php/core.inc.php',
 		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
 	];
 	if (!isset($_GET['restoreTracking'])) {
