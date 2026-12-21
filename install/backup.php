@@ -174,6 +174,8 @@ try {
 	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar cfz ' . escapeshellarg($backup_fullname) . $exclude . ' . > /dev/null', $rc);
 	// GNU tar returns 1 for files changed during the backup and 2 for a fatal error.
 	if ($rc > 1) {
+		// A truncated archive would be listed and picked as the latest backup.
+		@unlink($backup_fullname);
 		throw new RuntimeException('Unable to create the backup (exit code ' . $rc . ').');
 	}
 	echo "OK" . "\n";

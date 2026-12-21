@@ -106,9 +106,6 @@ try {
 		'/vendor',
 		$backupPath,
 	);
-	if (isset($_GET['restoreTracking'])) {
-		$excludes = array_merge($excludes, restoreTracking::FILES);
-	}
 	$exclude = '';
 	foreach ($excludes as $folder) {
 		$exclude .= ' --exclude=' . escapeshellarg($folder);
@@ -118,10 +115,10 @@ try {
 	$deferred = [
 		'index.php', 'install/backup.php', 'install/restore.php', 'install/update.php', 'install/install.php',
 		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
+		...restoreTracking::FILES,
 	];
-	if (!isset($_GET['restoreTracking'])) {
-		$deferred = array_merge($deferred, restoreTracking::FILES);
-	}
+	$versionFile = $jeedom_dir . '/core/config/version';
+	$currentVersion = trim((string) @file_get_contents($versionFile));
 	foreach ($deferred as $file) {
 		$pending = $prefix . basename($file);
 		$pendingFiles[$jeedom_dir . '/' . $pending] = $jeedom_dir . '/' . $file;
@@ -130,6 +127,17 @@ try {
 	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar xfz ' . escapeshellarg($backup) . $exclude, $rc);
 	if ($rc !== 0) {
 		throw new RuntimeException('Unable to unpack the backup (exit code ' . $rc . ').');
+	}
+	// The browser keeps polling the current tracking files. An older archive would replace them
+	// with an incompatible version, so keep them. A newer archive needs its own to match the Core.
+	if (isset($_GET['restoreTracking']) && version_compare(trim((string) @file_get_contents($versionFile)), $currentVersion, '<')) {
+		foreach (restoreTracking::FILES as $file) {
+			$pending = array_search($jeedom_dir . '/' . $file, $pendingFiles, true);
+			if ($pending !== false) {
+				@unlink($pending);
+				unset($pendingFiles[$pending]);
+			}
+		}
 	}
 	if (!is_file($backupDump) || is_link($backupDump) || !is_readable($backupDump)) {
 		throw new RuntimeException('Missing or empty DB_backup.sql.');
