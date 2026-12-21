@@ -20,9 +20,9 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
-require_once dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
+require_once dirname(__DIR__) . '/core/class/fileLock.class.php';
 
-$backupLock = maintenanceLock::start('backup');
+fileLock::takeOrFail('backup');
 
 echo "[START BACKUP]\n";
 consoleProgress(__FILE__, 1);
@@ -281,7 +281,7 @@ try {
 	echo "[END BACKUP ERROR]\n";
 	throw $e;
 } finally {
-	fclose($backupLock);
+	fileLock::release('backup');
 }
 
 function updateOlderFile(array &$older, string $filePath) {

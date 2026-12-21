@@ -8,9 +8,8 @@ function loadMaintenanceLocks(string $root): void {
     mkdir($root . '/core/class', 0700, true);
     mkdir($root . '/log');
     mkdir($root . '/install');
-    symlink(dirname(__DIR__, 2) . '/core/class/fileLock.class.php', $root . '/core/class/fileLock.class.php');
-    copy(dirname(__DIR__, 2) . '/core/class/maintenanceLock.class.php', $root . '/core/class/maintenanceLock.class.php');
-    require_once $root . '/core/class/maintenanceLock.class.php';
+    copy(dirname(__DIR__, 2) . '/core/class/fileLock.class.php', $root . '/core/class/fileLock.class.php');
+    require_once $root . '/core/class/fileLock.class.php';
 }
 
 function fixtureRestToken(string $name): string {

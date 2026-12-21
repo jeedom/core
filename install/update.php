@@ -22,9 +22,9 @@
 require_once dirname(__DIR__) . '/core/php/console.php';
 
 // Un ancien Core peut avoir remplacé uniquement ce script lors du pre-update.
-if (is_file(__DIR__ . '/../core/class/maintenanceLock.class.php')) {
-	require_once __DIR__ . '/../core/class/maintenanceLock.class.php';
-	$updateLock = maintenanceLock::start('update');
+if (is_file(__DIR__ . '/../core/class/fileLock.class.php')) {
+	require_once __DIR__ . '/../core/class/fileLock.class.php';
+	fileLock::takeOrFail('update');
 } else {
 	$path = __DIR__ . '/../log/.update.lock';
 	$updateLock = @fopen($path, 're') ?: @fopen($path, 'ce');
@@ -204,8 +204,8 @@ try {
 					rrmdir($tmp_dir);
 					echo "OK\n";
 					$_GET['preUpdate'] = 0;
-					if (class_exists('maintenanceLock', false)) {
-						exit(maintenanceLock::restartUpdate($_GET));
+					if (!isset($updateLock)) {
+						exit(update::restartUpdate($_GET));
 					}
 					fclose($updateLock);
 					jeedom::update($_GET);
@@ -402,7 +402,11 @@ try {
 }
 echo "Update duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END UPDATE SUCCESS]\n";
-fclose($updateLock);
+if (isset($updateLock)) {
+	fclose($updateLock);
+} else {
+	fileLock::release('update');
+}
 
 function incrementVersion($_version) {
 	$version = explode('.', $_version);

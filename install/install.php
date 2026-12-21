@@ -20,9 +20,9 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
-require_once dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
+require_once dirname(__DIR__) . '/core/class/fileLock.class.php';
 
-$installLock = maintenanceLock::start('install');
+fileLock::takeOrFail('install');
 
 set_time_limit(1800);
 echo "[START INSTALL]\n";
@@ -73,4 +73,4 @@ try {
 
 echo "Install duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END INSTALL SUCCESS]\n";
-fclose($installLock);
+fileLock::release('install');

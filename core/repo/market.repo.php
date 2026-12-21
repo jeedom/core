@@ -1811,7 +1811,7 @@ class marketClient {
 	}
 
 	private static function locked($operation, $name = 'session') {
-		return fileLock::with(jeedom::getTmpFolder('market') . '/' . $name . '.lock', $operation, LOCK_EX, __('Impossible de verrouiller la connexion Market.', __FILE__));
+		return fileLock::withPath(jeedom::getTmpFolder('market') . '/' . $name . '.lock', $operation, LOCK_EX, __('Impossible de verrouiller la connexion Market.', __FILE__));
 	}
 
 	private static function baseUrl() {

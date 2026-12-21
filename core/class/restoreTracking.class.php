@@ -17,7 +17,9 @@
 */
 
 require_once __DIR__ . '/progressLog.class.php';
-require_once __DIR__ . '/fileLock.class.php';
+if (!class_exists('fileLock', false)) {
+	require_once __DIR__ . '/fileLock.class.php';
+}
 
 /**
  * Suivi d'une restauration lancée par jeedom::runInBackground, indépendant de la base
@@ -39,7 +41,6 @@ final class restoreTracking {
 		'core/class/restoreTracking.class.php',
 		'core/class/progressLog.class.php',
 		'core/class/fileLock.class.php',
-		'core/class/maintenanceLock.class.php',
 	);
 	private const LIFETIME = 86400;
 

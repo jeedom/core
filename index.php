@@ -22,8 +22,8 @@ try {
 		die();
 	}
 
-	require_once __DIR__ . '/core/class/maintenanceLock.class.php';
-	if ((!isset($_GET['ajax']) || $_GET['ajax'] != 1) && maintenanceLock::running('restore')) {
+	require_once __DIR__ . '/core/class/fileLock.class.php';
+	if ((!isset($_GET['ajax']) || $_GET['ajax'] != 1) && fileLock::isLocked('restore')) {
 		require_once __DIR__ . '/restoring.php';
 		die();
 	}

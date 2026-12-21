@@ -435,7 +435,7 @@ class network {
 	}
 
 	private static function dns_synchronize($callback) {
-		return fileLock::with(jeedom::getTmpFolder() . '/dns-control.lock', $callback, LOCK_EX, __('Verrou DNS indisponible', __FILE__));
+		return fileLock::withPath(jeedom::getTmpFolder() . '/dns-control.lock', $callback, LOCK_EX, __('Verrou DNS indisponible', __FILE__));
 	}
 
 	public static function dns_start($manual = true) {

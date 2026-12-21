@@ -10,10 +10,11 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 $root = sys_get_temp_dir() . '/jeedom-rest-updates-' . bin2hex(random_bytes(8));
 mkdir($root);
 loadMaintenanceLocks($root);
+symlink(__DIR__ . '/operations-fixtures.php', $root . '/install/operations-fixtures.php');
 file_put_contents($root . '/install/update.php', <<<'PHP'
 <?php
-require dirname(__DIR__) . '/core/class/maintenanceLock.class.php';
-$lock = maintenanceLock::start('update');
+require dirname(__DIR__) . '/core/class/fileLock.class.php';
+fileLock::takeOrFail('update');
 echo implode(' ', $argv) . "\n";
 if (in_array('hold', $argv, true)) {
     fflush(STDOUT);
@@ -21,7 +22,9 @@ if (in_array('hold', $argv, true)) {
     exit(1);
 }
 if (in_array('preUpdate=1', $argv, true)) {
-    exit(maintenanceLock::restartUpdate(['preUpdate' => 0]));
+    require __DIR__ . '/operations-fixtures.php';
+    defineRestOperationsFixture('update', '', ["__DIR__ . '/../../install/update.php'" => var_export(__FILE__, true)]);
+    exit(update::restartUpdate(['preUpdate' => 0]));
 }
 if (file_exists(__DIR__ . '/fail')) {
     echo "[END UPDATE ERROR]\n";
@@ -114,7 +117,7 @@ defineRestOperationsFixture('update', <<<'PHP'
     public function getStatus() { return $this->status; }
     public function checkUpdate() { self::$checked[] = $this->logicalId; }
     public function doUpdate() { self::$executed[] = $this->id; if (self::$failure === $this->id) throw new RuntimeException('https://user:secret@example.org/?token=secret'); }
-PHP);
+PHP, ["__DIR__ . '/../../install/update.php'" => var_export($root . '/install/update.php', true)]);
 class queue {
     public static array $items = [];
     public static function all() { return self::$items; }
@@ -164,22 +167,32 @@ call('POST', '/updates/operations', 422, ['ids' => [2]], key: null);
 foreach ([4, 5, 6, 999] as $id) call('POST', '/updates/operations', 409, ['ids' => [$id]]);
 // L'arrêt brutal ne passe ni par un finally ni par une fonction de fin de script.
 $process = proc_open([PHP_BINARY, $root . '/install/update.php', 'hold'], [1 => ['pipe', 'w']], $pipes);
-check(fgets($pipes[1]) !== false && maintenanceLock::running('update'), 'Native worker did not acquire the update lock');
+check(fgets($pipes[1]) !== false && fileLock::isLocked('update'), 'Native worker did not acquire the update lock');
 proc_terminate($process, 9);
 fclose($pipes[1]);
 proc_close($process);
-check(!maintenanceLock::running('update'), 'Killed worker kept the update locked');
+check(!fileLock::isLocked('update') && !fileLock::isMaintenanceRunning(), 'Killed worker kept the update locked');
+fileLock::with('update', static function () {
+    foreach (['backup', 'restore'] as $action) {
+        fileLock::with($action, static function () use ($action) {
+            check(fileLock::isLocked('update') && fileLock::isLocked($action), 'Nested action lost its parent lock');
+            check(!fileLock::take('backup') && !fileLock::take('restore'), 'Overlapping maintenance accepted');
+        });
+        check(!fileLock::isLocked($action) && fileLock::isMaintenanceRunning(), 'Nested action released the wrong lock');
+    }
+});
+check(!fileLock::isMaintenanceRunning(), 'Update kept the maintenance lock');
 foreach (['backup', 'restore', 'update', 'install'] as $action) {
-    $nativeLock = maintenanceLock::start($action);
+    fileLock::takeOrFail($action);
     call('POST', '/updates/operations', 409, ['ids' => [2]]);
-    fclose($nativeLock);
+    fileLock::release($action);
 }
 $job = call('POST', '/updates/operations', 202, ['ids' => [1]]);
-$nativeLock = maintenanceLock::start('update');
+fileLock::takeOrFail('update');
 file_put_contents(log::getPathToLog('update'), 'native update');
 update::executeOperation($job['id']);
 check(update::latestOperation()['state'] === 'failed' && file_get_contents(log::getPathToLog('update')) === 'native update', 'Worker overwrote a concurrent native update');
-fclose($nativeLock);
+fileLock::release('update');
 resetOperation(); system::$commands = [];
 $job = call('POST', '/updates/operations', 202, ['ids' => [1, 2, 3]]);
 check(array_column($job['items'], 'id') === [1, 2, 3], 'Core must run before plugins');
@@ -196,7 +209,7 @@ check($finished['state'] === 'succeeded' && count(array_filter($finished['items'
 check(update::$executed === ['core', 2, 3], 'Core did not execute before the selected plugins');
 $command = file_get_contents(log::getPathToLog('update'));
 check(str_contains($command, 'core=1 plugins=0') && str_contains($command, 'backup::before=1'), 'Unsafe Core installer options');
-check(!maintenanceLock::running('update'), 'Core installer still holds the lock');
+check(!fileLock::isLocked('update'), 'Core installer still holds the lock');
 call('POST', '/updates/operations', 200, ['ids' => [1, 2, 3]]);
 resetOperation(); update::$failure = 2;
 $job = call('POST', '/updates/operations', 202, ['ids' => [2, 3]]);

@@ -32,7 +32,7 @@ if ($distrib == 'debian') {
 	}
 }
 sendVarToJS('jeephp2js.showUpdate', $showUpdate);
-sendVarToJS('jeephp2js.isUpdating', maintenanceLock::running('update') ? '1' : '0');
+sendVarToJS('jeephp2js.isUpdating', fileLock::isLocked('update') ? '1' : '0');
 ?>
 
 <div class="row row-overflow">

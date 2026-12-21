@@ -714,12 +714,12 @@ class system {
 
 	// Garder le second argument pour les plugins existants. La durée ne détermine plus l'état.
 	public static function hasPackageInstallProgress(string $_plugin = '', int $_maxMinutes = 30): bool {
-		return fileLock::isLocked(self::packageLockPath($_plugin));
+		return fileLock::isPathLocked(self::packageLockPath($_plugin));
 	}
 
 	public static function installPackageInProgress(string $_plugin = '', bool $_waitForApt = false): bool {
 		foreach (glob(self::PACKAGE_LOCK . '*.lock') ?: [] as $path) {
-			if (fileLock::isLocked($path)) {
+			if (fileLock::isPathLocked($path)) {
 				return true;
 			}
 		}

@@ -388,7 +388,7 @@ class update {
 			}
 			self::assertOperationIdle();
 			// Refuser dès la requête. Le worker reprendra la réservation avant toute écriture du journal.
-			fclose(maintenanceLock::reserve());
+			fclose(fileLock::reserveMaintenance());
 			self::assertNoInstallations();
 			if (isset($options['target']['pluginId'])) {
 				self::checkablePlugin($options['target']['pluginId']);
@@ -455,7 +455,7 @@ class update {
 				try {
 					$actor = user::byId($operation['userId']);
 					if (!is_object($actor) || !$actor->isValidAndEnabled() || $actor->getProfils() !== 'admin') throw new RuntimeException('Administrateur désactivé ou droits retirés.');
-					$gate = maintenanceLock::reserve();
+					$gate = fileLock::reserveMaintenance();
 					log::clear('update');
 					$options = $operation['options'] ?? [];
 					if ($operation['kind'] === 'check') {
@@ -545,9 +545,34 @@ class update {
 		}
 	}
 
+	/** Réserver la relance avant de lâcher le verrou de la première étape. */
+	public static function restartUpdate(array $options): int {
+		$gate = fileLock::reserveMaintenance(true);
+		$arguments = [];
+		foreach ($options as $key => $value) {
+			$arguments[] = $key . '=' . $value;
+		}
+		return self::runUpdate($arguments, $gate);
+	}
+
+	/** @param resource $gate */
+	private static function runUpdate(array $arguments, $gate, ?string $log = null): int {
+		$command = array_merge([PHP_BINARY, __DIR__ . '/../../install/update.php'], $arguments);
+		$descriptors = [0 => $gate];
+		if ($log !== null) {
+			$descriptors[1] = ['file', $log, 'a'];
+			$descriptors[2] = ['redirect', 1];
+		}
+		$process = proc_open($command, $descriptors, $pipes);
+		if (in_array('preUpdate=1', $arguments, true)) {
+			fclose($gate);
+		}
+		return is_resource($process) ? proc_close($process) : 1;
+	}
+
 	/** @param resource $gate */
 	private static function runCoreInstaller(array $params, $gate): void {
-		$status = maintenanceLock::runUpdate(array_merge(['core=1', 'plugins=0'], $params), $gate, log::getPathToLog('update'));
+		$status = self::runUpdate(array_merge(['core=1', 'plugins=0'], $params), $gate, log::getPathToLog('update'));
 		if ($status !== 0 || !str_contains(self::operationLogTail(), '[END UPDATE SUCCESS]')) {
 			throw new RuntimeException('Échec ou interruption de la mise à jour du Core. Consultez les logs.');
 		}
@@ -605,7 +630,7 @@ class update {
 
 	private static function assertOperationIdle(): void {
 		$last = self::latestOperation();
-		if (($last !== null && in_array($last['state'], array('queued', 'running'), true)) || maintenanceLock::running('update')) throw new RuntimeException('Une mise à jour est déjà en cours.', 409);
+		if (($last !== null && in_array($last['state'], array('queued', 'running'), true)) || fileLock::isLocked('update')) throw new RuntimeException('Une mise à jour est déjà en cours.', 409);
 	}
 
 	private static function readOperation(): ?array {
@@ -643,7 +668,7 @@ class update {
 	}
 
 	private static function withOperationLock(string $name, callable $action, int $mode = LOCK_EX | LOCK_NB) {
-		return fileLock::with(jeedom::getTmpFolder('rest-updates') . '/' . $name . '.lock', $action, $mode, 'Verrou de mise à jour indisponible.');
+		return fileLock::withPath(jeedom::getTmpFolder('rest-updates') . '/' . $name . '.lock', $action, $mode, 'Verrou de mise à jour indisponible.');
 	}
 
 	/*     * *********************Méthodes d'instance************************* */

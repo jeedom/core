@@ -629,9 +629,9 @@ update::$fail = true; runJob($op); update::$fail = false;
 check(call('GET', '/plugins/installations/' . $op['id'] . '/status')['state'] === 'failed' && update::byTypeAndLogicalId('plugin', 'directplugin')->getConfiguration('version') === 'main' && config::byKey('active', 'directplugin') === 1, 'Failed direct installation lost previous settings');
 // Une mise à jour démarrée entre la planification et le worker fait échouer l’installation avec la vraie cause.
 $op = call('POST', '/plugins/installations/repository', 202, $direct, headers: ['Idempotency-Key' => 'direct-request-key-0005']);
-$nativeLock = maintenanceLock::start('update');
+fileLock::takeOrFail('update');
 runJob($op);
-fclose($nativeLock);
+fileLock::release('update');
 $blocked = call('GET', '/plugins/installations/' . $op['id'] . '/status');
 check($blocked['state'] === 'failed' && $blocked['error']['code'] === 'installation_failed' && $blocked['error']['message'] === 'Une mise à jour est déjà en cours.'
     && !isset(plugin::latestInstallation('directplugin')['parameters']), 'An installation refused by an update must fail with its real cause');

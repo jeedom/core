@@ -956,7 +956,7 @@ class jeedom {
 	}
 
 	private static function runInBackground(string $_action, array $_options = []): ?array {
-		$lock = maintenanceLock::reserve();
+		$lock = fileLock::reserveMaintenance();
 		$tracking = null;
 		try {
 			$logPath = log::getPathToLog($_action);
@@ -2069,7 +2069,7 @@ class jeedom {
 	/*     * ******************Benchmark*************************** */
 
 	public static function benchmark() {
-		return fileLock::with(self::getTmpFolder() . '/health-benchmark.lock', static function () {
+		return fileLock::withPath(self::getTmpFolder() . '/health-benchmark.lock', static function () {
 			try {
 				return self::runBenchmark();
 			} finally {

@@ -109,6 +109,6 @@ final class supportAccess {
 	}
 
 	private static function locked(callable $operation): mixed {
-		return fileLock::with(jeedom::getTmpFolder('market') . '/support-access.lock', $operation, LOCK_EX, 'Impossible de verrouiller l’accès support.');
+		return fileLock::withPath(jeedom::getTmpFolder('market') . '/support-access.lock', $operation, LOCK_EX, 'Impossible de verrouiller l’accès support.');
 	}
 }
