@@ -210,10 +210,6 @@ AWK;
 		self::rebootAlerts($status['enabled'], $output);
 	}
 
-	/**
-	 * Outside x86, needrestart expects the highest kernel found in /boot. Raspberry Pi OS installs
-	 * several flavours of the same version (rpi-v8 and rpi-2712), so only a version change counts.
-	 */
 	private static function kernelUpgradePending(array $_output): bool {
 		$values = array();
 		foreach ($_output as $line) {
@@ -227,12 +223,12 @@ AWK;
 		if (($values['KSTA'] ?? '') !== '3') {
 			return false;
 		}
-		// 6.1.0-25-arm64 => 6.1.0-25, 6.6.51+rpt-rpi-2712 => 6.6.51
-		$pattern = '/^\d+(?:\.\d+)*(?:-\d+)?/';
+		// Raspberry Pi OS installs both flavours. Keep the full release, including Debian revisions.
+		$pattern = '/^(\d+\.\d+\.\d+\S*)-rpi-(v8|2712)$/D';
 		if (!preg_match($pattern, $values['KCUR'] ?? '', $current) || !preg_match($pattern, $values['KEXP'] ?? '', $expected)) {
 			return true;
 		}
-		return $current[0] !== $expected[0];
+		return $current[1] !== $expected[1] || $current[2] === $expected[2];
 	}
 
 	private static function rebootAlerts(bool $_enabled, array $_output = array()): void {
