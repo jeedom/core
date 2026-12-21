@@ -117,7 +117,7 @@ try {
 	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
 	$deferred = [
 		'index.php', 'install/backup.php', 'install/restore.php', 'core/php/core.inc.php',
-		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
+		'core/class/ajax.class.php', 'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
 	];
 	if (!isset($_GET['restoreTracking'])) {
 		$deferred = array_merge($deferred, restoreTracking::FILES);

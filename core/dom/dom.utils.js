@@ -639,11 +639,6 @@ domUtils.ajax = function(_params) {
     })
       .then(response => {
         if (!response.ok) {
-          // Conserver l'erreur JSON de Jeedom sans rejouer les actions pendant une restauration.
-          if (isJson && response.status === 503 && response.headers.has('X-Jeedom-Restore')) {
-            return response.json()
-          }
-          if (_params.global) domUtils.DOMloading -= 1
           throw response
         }
         if (isJson) {
@@ -664,6 +659,11 @@ domUtils.ajax = function(_params) {
           return;
         }  
         if (_params.global) domUtils.DOMloading -= 1
+        if (error.status === 503 && error.headers?.has('X-Jeedom-Restore')) {
+          if (_params.onError) _params.onError(error)
+          _params.complete()
+          return
+        }
         if (typeof error.text === 'function') { //Catched from fetch return
           error.text().then(errorMessage => {
             if ((error.status == 504 || error.status == 500 || (error.status == 502 && error.headers.get('server') == 'openresty'))) { //Gateway Timeout or Internal Server Error

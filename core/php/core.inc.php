@@ -19,13 +19,13 @@
 if (PHP_SAPI !== 'cli' && substr($_SERVER['SCRIPT_FILENAME'] ?? '', -9) === '.ajax.php') {
 	require_once __DIR__ . '/../class/maintenanceLock.class.php';
 	if (maintenanceLock::running('restore')) {
+		require_once __DIR__ . '/../class/ajax.class.php';
 		http_response_code(503);
 		header('Content-Type: application/json');
 		header('Cache-Control: no-store');
 		header('Retry-After: 5');
 		header('X-Jeedom-Restore: 1');
-		echo json_encode(['state' => 'error', 'code' => 503, 'result' => 'Restauration en cours']);
-		exit;
+		ajax::error('Restauration en cours', 503);
 	}
 }
 

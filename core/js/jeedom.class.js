@@ -103,7 +103,7 @@ jeedom.changes = function () {
       jeedom.changes_timeout = setTimeout(jeedom.changes, 1)
     },
     error: function (_error) {
-      if (_error.code === 503) {
+      if (_error.type === 'AJAX' && _error.code === 503) {
         jeedom.changes_timeout = setTimeout(jeedom.changes, 5000)
         return
       }
