@@ -211,7 +211,11 @@ class repo_github {
 		$request_http = new com_http(self::getCoreBaseUrl() . 'core/config/version');
 		$request_http->setNoSslCheck(false);
 		$version = trim($request_http->exec(30));
-		return $request_http->getHttpCode() === 200 ? $version : null;
+		$code = $request_http->getHttpCode();
+		if ($code !== 200 && $code !== 404) {
+			throw new RuntimeException('GitHub HTTP ' . $code);
+		}
+		return $code === 200 ? $version : null;
 	}
 
 	/*     * *********************Methode d'instance************************* */
