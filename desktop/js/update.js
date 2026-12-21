@@ -480,6 +480,16 @@ if (!jeeFrontEnd.update) {
               _tooltip.setAttribute('title', _tooltip.getAttribute('data-title'))
               _tooltip.removeAttribute('data-title')
             })
+            const backup = newContent.querySelector('input[data-l1key="backup::before"]')
+            newContent.querySelector('input[data-l1key="force"]').addEventListener('change', function () {
+              if (this.checked) {
+                backup.dataset.state = backup.checked
+                backup.checked = false
+              } else {
+                backup.checked = getBool(backup.dataset.state)
+              }
+              backup.disabled = this.checked
+            })
             jeedomUtils.initTooltips(document.getElementById('md_update'))
           }
 
@@ -489,19 +499,6 @@ if (!jeeFrontEnd.update) {
             core.checked = !jeeP.coreBlocked
             contentEl.querySelector('input[data-l1key="plugins"]').checked = jeeP.coreBlocked
           }
-
-          contentEl.querySelector('input[data-l1key="force"]').addEventListener('click', function (event) {
-            const mdSpec = document.getElementById('md_update')
-            const check_backupBefore = mdSpec.querySelector('.updateOption[data-l1key="backup::before"]')
-            if (event.target.checked) {
-              check_backupBefore.setAttribute('data-state', check_backupBefore.checked)
-              check_backupBefore.checked = false
-              check_backupBefore.setAttribute('disabled', null)
-            } else {
-              check_backupBefore.checked = getBool(check_backupBefore.getAttribute('data-state'))
-              check_backupBefore.removeAttribute('disabled')
-            }
-          })
         },
         onShown: function () {
           jeeDialog.get('#md_update', 'content').querySelector('#md_specifyUpdate').removeClass('hidden')
