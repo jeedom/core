@@ -237,7 +237,8 @@ class timeline {
         $return['html'] = '<div class="tml-cmd" data-id="' .$this->getLink_id() . '">';
         $return['html'] .= ' <i class="fas fa-cogs pull-right cursor bt_configureCmd" title="'.__('Configuration de la commande',__FILE__).'"></i>';
         $return['html'] .= '<span>' . $name . '<i class="fas fa-chart-line pull-right cursor bt_historicCmd" title="'.__('Historique',__FILE__).'"></i>';
-        $return['html'] .= ' <span class="label-sm label-'.$class.'">' .$this->getOptions('value') . '</span>';
+        // Values can come from outside (SMS, messages...): sanitize them like on the dashboard.
+        $return['html'] .= ' <span class="label-sm label-'.$class.'">' . utils::sanitizeHtml((string) $this->getOptions('value')) . '</span>';
         if ($return['folder'] != 'main') $return['html'] .= ' <span class="tml-folder pull-right">' . $return['folder'] . '</span>';
         $return['html'] .= '</span>';
         $return['html'] .= '</div>';

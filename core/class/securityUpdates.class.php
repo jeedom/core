@@ -210,8 +210,33 @@ AWK;
 		self::rebootAlerts($status['enabled'], $output);
 	}
 
+	/**
+	 * Outside x86, needrestart expects the highest kernel found in /boot. Raspberry Pi OS installs
+	 * several flavours of the same version (rpi-v8 and rpi-2712), so only a version change counts.
+	 */
+	private static function kernelUpgradePending(array $_output): bool {
+		$values = array();
+		foreach ($_output as $line) {
+			if (preg_match('/^NEEDRESTART-(KCUR|KEXP|KSTA): (.*)$/', $line, $matches)) {
+				$values[$matches[1]] = trim($matches[2]);
+			}
+		}
+		if (($values['KSTA'] ?? '') === '2') {
+			return true;
+		}
+		if (($values['KSTA'] ?? '') !== '3') {
+			return false;
+		}
+		// 6.1.0-25-arm64 => 6.1.0-25, 6.6.51+rpt-rpi-2712 => 6.6.51
+		$pattern = '/^\d+(?:\.\d+)*(?:-\d+)?/';
+		if (!preg_match($pattern, $values['KCUR'] ?? '', $current) || !preg_match($pattern, $values['KEXP'] ?? '', $expected)) {
+			return true;
+		}
+		return $current[0] !== $expected[0];
+	}
+
 	private static function rebootAlerts(bool $_enabled, array $_output = array()): void {
-		$reboot = $_enabled && (is_file('/run/reboot-required') || preg_grep('/^NEEDRESTART-(KSTA: [23]|UCSTA: 2)$/', $_output));
+		$reboot = $_enabled && (is_file('/run/reboot-required') || self::kernelUpgradePending($_output) || preg_grep('/^NEEDRESTART-UCSTA: 2$/', $_output));
 		$services = $_enabled && !$reboot && preg_grep('/^NEEDRESTART-SVC:\s+\S/', $_output);
 		self::alert('securityReboot', $reboot,
 			__('Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.', __FILE__));

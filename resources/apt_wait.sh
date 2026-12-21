@@ -93,8 +93,9 @@ runAptGet() {
   fi
   # APT renvoie aussi 100 pour les erreurs de dépôt. Ne rejouer que les conflits de verrou.
   # Le descripteur 3 laisse passer la sortie standard pendant la lecture des erreurs.
+  # Le contrôle horaire de needrestart suffit : éviter un scan complet après chaque paquet.
   while true; do
-    errors=$(LC_ALL=C apt-get -o DPkg::Lock::Timeout=0 "$@" 2>&1 >&3)
+    errors=$(NEEDRESTART_SUSPEND=1 LC_ALL=C apt-get -o DPkg::Lock::Timeout=0 "$@" 2>&1 >&3)
     status=$?
     if (( status == 100 )) && grep -Eq "$lockError" <<< "$errors"; then
       waitForLock "$locks"
