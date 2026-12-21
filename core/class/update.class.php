@@ -661,6 +661,8 @@ class update {
 			}
 			$provider = config::byKey('core::repo::provider');
 			$error = null;
+			// True when the source could not be reached: the result is unknown, not invalid.
+			$unreachable = false;
 			if ($provider === 'default') {
 				$branch = config::byKey('core::branch', 'core', self::DEFAULT_CORE_BRANCH);
 				list($version, $valid, $baseUrl) = self::fetchCoreVersion($branch);
@@ -668,6 +670,7 @@ class update {
 				if ($valid === false) {
 					$error = self::getCoreBranchInvalidMessage();
 				}
+				$unreachable = ($version === null && $valid === null);
 			} else {
 				self::updateCoreBranchStatus(null, null);
 				$version = $baseUrl = null;
@@ -678,6 +681,7 @@ class update {
 						$version = $class::versionCore();
 					} catch (\Throwable $e) {
 						log::add(__CLASS__, 'error', log::exception($e));
+						$unreachable = true;
 					}
 				}
 			}
@@ -690,7 +694,20 @@ class update {
 					$error = self::getCoreRequirementsError($version, $code === 404 ? null : $requirements);
 				} else {
 					$error = __('Impossible de télécharger requirements.json. Vérifiez la connexion et relancez la recherche des mises à jour.', __FILE__);
+					$unreachable = true;
 				}
+			}
+			if ($unreachable) {
+				// A transient network error keeps the last known result instead of blocking the Core.
+				log::add(__CLASS__, 'warning', $error);
+				if ($this->getRemoteVersion() == '') {
+					$this->setRemoteVersion($this->getLocalVersion());
+				}
+				if ($this->getStatus() != 'blocked') {
+					$this->setStatus(version_compare($this->getRemoteVersion(), $this->getLocalVersion(), '>') ? 'update' : 'ok');
+				}
+				$this->save();
+				return;
 			}
 			$this->setRemoteVersion($version ?? $this->getLocalVersion());
 			$this->setConfiguration('requirementsError', $error);
