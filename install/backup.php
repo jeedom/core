@@ -83,19 +83,20 @@ try {
 	}
 
 	$str_db_connexion = backupOperation::getMysqlClientOptions($CONFIG['db']);
-	$tables = DB::Prepare("SHOW TABLES", array(), DB::FETCH_TYPE_ALL);
-	foreach ($tables as $table) {
-		$table = array_values($table)[0];
-		if ($table == 'event') {
-			continue;
+	$check_command = system::checkHasExec('mariadbcheck') ? 'mariadbcheck' : 'mysqlcheck';
+	if (system::checkHasExec($check_command)) {
+		$tables = DB::Prepare("SHOW TABLES", array(), DB::FETCH_TYPE_ALL);
+		foreach ($tables as $table) {
+			$table = array_values($table)[0];
+			if ($table == 'event') {
+				continue;
+			}
+			echo "Checking table " . $table . "...";
+			system($check_command . ' ' . $str_db_connexion . ' --auto-repair --silent --tables ' . escapeshellarg($table), $rc);
+			echo $rc === 0 ? "OK\n" : "WARNING: $check_command failed (exit code $rc)\n";
 		}
-		echo "Checking  table " . $table . "...";
-		$check_command = 'mariadbcheck';
-		if (!file_exists('/usr/bin/mariadbcheck')) {
-			$check_command = 'mysqlcheck';
-		}
-		system($check_command . ' ' . $str_db_connexion . ' --auto-repair --silent --tables ' . escapeshellarg($table));
-		echo "OK" . "\n";
+	} else {
+		echo "WARNING: skipping table checks, neither mariadbcheck nor mysqlcheck is available.\n";
 	}
 
 	echo 'Backing up database...';
