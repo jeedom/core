@@ -23,7 +23,7 @@ require_once dirname(__DIR__) . '/core/php/console.php';
 require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
 require_once dirname(__DIR__) . '/core/class/restoreTracking.class.php';
 
-$backupLock = maintenanceLock::start('restore');
+fileLock::takeOrFail('restore');
 $backupDump = null;
 
 echo "[START RESTORE]\n";
@@ -116,7 +116,7 @@ try {
 	// Older archives contain scripts without the lock. Install them only after a successful restore.
 	$prefix = 'install/.restore-' . bin2hex(random_bytes(8)) . '-';
 	$deferred = [
-		'index.php', 'install/backup.php', 'install/restore.php',
+		'index.php', 'install/backup.php', 'install/restore.php', 'install/update.php', 'install/install.php',
 		'core/class/backupOperation.class.php', 'core/class/jeedom.class.php', 'core/class/system.class.php',
 	];
 	if (!isset($_GET['restoreTracking'])) {
@@ -274,5 +274,5 @@ try {
 		fwrite($restoreResult, $restored ? 'success' : 'failed');
 		fclose($restoreResult);
 	}
-	backupOperation::finish($backupLock, $backupDump);
+	backupOperation::finish('restore', $backupDump);
 }

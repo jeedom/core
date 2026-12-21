@@ -32,12 +32,7 @@ if ($distrib == 'debian') {
 	}
 }
 sendVarToJS('jeephp2js.showUpdate', $showUpdate);
-$logUpdate = log::getLastLine('update');
-if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', 'sudo')) == 0) {
-	sendVarToJS('jeephp2js.isUpdating', '0');
-} else {
-	sendVarToJS('jeephp2js.isUpdating', '1');
-}
+sendVarToJS('jeephp2js.isUpdating', fileLock::isLocked('update') ? '1' : '0');
 ?>
 
 <div class="row row-overflow">

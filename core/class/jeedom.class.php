@@ -945,19 +945,19 @@ class jeedom {
 
 	public static function backup(bool $_background = false) {
 		if ($_background) {
-			self::runBackupInBackground('backup');
+			self::runInBackground('backup');
 		} else {
 			require_once __DIR__ . '/../../install/backup.php';
 		}
 	}
 
-	private static function runBackupInBackground(string $_action, string $_backup = '') {
-		$lock = maintenanceLock::reserve();
+	private static function runInBackground(string $_action, array $_options = []) {
+		$lock = fileLock::reserveMaintenance();
 		$tracking = null;
 		try {
-			$command = system::getCmdSudo() . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
-			if ($_backup !== '') {
-				$command .= ' ' . escapeshellarg('backup=' . $_backup);
+			$command = ($_action === 'update' ? '' : system::getCmdSudo()) . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
+			foreach ($_options as $key => $value) {
+				$command .= ' ' . escapeshellarg($key . '=' . $value);
 			}
 			$log = log::getPathToLog($_action);
 			if ($_action === 'restore' && function_exists('registerCookieOptions') && isConnect('admin')) {
@@ -977,7 +977,7 @@ class jeedom {
 			];
 			$process = proc_open(['/bin/sh', '-c', $command . ' <&3 3<&- &'], $descriptors, $pipes);
 			if (!is_resource($process) || proc_close($process) !== 0) {
-				throw new RuntimeException('Impossible de lancer l’opération de sauvegarde.');
+				throw new RuntimeException('Impossible de lancer l’opération de maintenance.');
 			}
 			return $tracking['id'] ?? null;
 		} finally {
@@ -1024,7 +1024,7 @@ class jeedom {
 			throw new Exception(__('Impossible de trouver le fichier :', __FILE__) . ' ' . basename($_backup));
 		}
 		if ($_background) {
-			return self::runBackupInBackground('restore', $_backup);
+			return self::runInBackground('restore', $_backup === '' ? [] : ['backup' => $_backup]);
 		} else {
 			global $BACKUP_FILE;
 			$BACKUP_FILE = $_backup;
@@ -1035,14 +1035,7 @@ class jeedom {
 	/****************************UPDATE*****************************************************************/
 
 	public static function update(array $_options = []) {
-		log::clear('update');
-		$params = '';
-		foreach ($_options as $key => $value) {
-			$params .= '"' . $key . '"="' . $value . '" ';
-		}
-		$cmd = __DIR__ . '/../../install/update.php ' . $params;
-		$cmd .= ' >> ' . log::getPathToLog('update') . ' 2>&1 &';
-		system::php($cmd);
+		self::runInBackground('update', $_options);
 	}
 
 	/****************************CONFIGURATION MANAGEMENT*****************************************************************/

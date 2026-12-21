@@ -21,6 +21,18 @@
 
 require_once dirname(__DIR__) . '/core/php/console.php';
 
+// Un ancien Core peut avoir remplacé uniquement ce script lors du pre-update.
+if (is_file(__DIR__ . '/../core/class/fileLock.class.php')) {
+	require_once __DIR__ . '/../core/class/fileLock.class.php';
+	fileLock::takeOrFail('update');
+} else {
+	$path = __DIR__ . '/../log/.update.lock';
+	$updateLock = @fopen($path, 're') ?: @fopen($path, 'ce');
+	if (!$updateLock || !flock($updateLock, LOCK_EX | LOCK_NB)) {
+		throw new RuntimeException('Verrou de mise à jour indisponible.');
+	}
+}
+
 set_time_limit(1800);
 echo "[START UPDATE]\n";
 $starttime = strtotime('now');
@@ -32,16 +44,6 @@ try {
 	require_once __DIR__ . '/../core/php/core.inc.php';
 
 	echo "[PROGRESS][1]\n";
-	if (count(system::ps('install/update.php', 'sudo')) > 1) {
-		echo "Update in progress. I will wait 10s\n";
-		sleep(10);
-		if (count(system::ps('install/update.php', 'sudo')) > 1) {
-			echo "Update in progress. You need to wait before update\n";
-			json_encode(system::ps('install/update.php', 'sudo')) . "\n";
-			echo "[END UPDATE]\n";
-			die();
-		}
-	}
 	echo "****Update from " . jeedom::version() . " (" . date('Y-m-d H:i:s') . ")****\n";
 	echo "Parameters : " . json_encode($_GET) . "\n";
 	$curentVersion = config::byKey('version');
@@ -192,6 +194,11 @@ try {
 					echo "Wait 10s before relaunch update\n";
 					sleep(10);
 					$_GET['preUpdate'] = 0;
+					if (isset($updateLock)) {
+						fclose($updateLock);
+					} else {
+						fileLock::release('update');
+					}
 					jeedom::update($_GET);
 					echo "[PROGRESS][100]\n";
 					die();
@@ -394,6 +401,11 @@ try {
 }
 echo "Update duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END UPDATE SUCCESS]\n";
+if (isset($updateLock)) {
+	fclose($updateLock);
+} else {
+	fileLock::release('update');
+}
 
 function incrementVersion($_version) {
 	$version = explode('.', $_version);
