@@ -181,20 +181,6 @@ try {
 	if ($updateCore) {
 		if (isset($cibDir, $tmp_dir)) {
 			try {
-				if (init('preUpdate') == 1) {
-					echo "Update updater...";
-					rmove($cibDir . '/install/update.php', __DIR__ . '/update.php', false, array(), array('log' => true, 'ignoreFileSizeUnder' => 1));
-					echo "OK\n";
-					echo "Remove temporary files...";
-					rrmdir($tmp_dir);
-					echo "OK\n";
-					echo "Wait 10s before relaunch update\n";
-					sleep(10);
-					$_GET['preUpdate'] = 0;
-					jeedom::update($_GET);
-					echo "[PROGRESS][100]\n";
-					die();
-				}
 				try {
 					echo 'Clean temporary files (tmp)...';
 					shell_exec('rm -rf ' . __DIR__ . '/../install/update/*');
@@ -419,26 +405,8 @@ function checkCoreArchive(string $_dir): void {
 	$version = is_file($versionFile) ? trim(file_get_contents($versionFile)) : '';
 	$manifest = $_dir . '/requirements.json';
 	$requirements = file_exists($manifest) ? is_json(file_get_contents($manifest), array()) : null;
-	if (method_exists('update', 'getCoreRequirementsError')) {
-		$error = update::getCoreRequirementsError($version, $requirements);
-		if ($error !== null) {
-			throw new Exception($error);
-		}
-		return;
-	}
-
-	// Pre-update from 4.6 only copies this script. Limit this transition to 4.7.
-	$os = parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW);
-	$minOsVersion = $requirements['minOsVersion'] ?? null;
-	$minPhpVersion = $requirements['minPhpVersion'] ?? null;
-	if (!preg_match('/^4\.7\.\d+$/D', $version) || ($requirements['distribution'] ?? '') !== 'debian'
-		|| !is_int($minOsVersion) || $minOsVersion < 1
-		|| !is_string($minPhpVersion) || !preg_match('/^[1-9]\d*\.\d+(?:\.\d+)?$/D', $minPhpVersion)
-		|| array_key_exists('minCoreVersion', $requirements)) {
-		throw new Exception(__('Installez d’abord une version compatible du Core 4.7.', __FILE__));
-	}
-	if (($os['ID'] ?? '') !== $requirements['distribution'] || (int) ($os['VERSION_ID'] ?? 0) < $minOsVersion
-		|| version_compare(PHP_VERSION, $minPhpVersion, '<')) {
-		throw new Exception(sprintf(__('Installez d’abord Debian %s et PHP %s minimum pour le Core 4.7.', __FILE__), $minOsVersion, $minPhpVersion));
+	$error = update::getCoreRequirementsError($version, $requirements);
+	if ($error !== null) {
+		throw new Exception($error);
 	}
 }

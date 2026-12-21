@@ -485,10 +485,8 @@ if (!jeeFrontEnd.update) {
 
           const core = contentEl.querySelector('input[data-l1key="core"]')
           if (core.disabled != jeeP.coreBlocked) {
-            const preUpdate = contentEl.querySelector('input[data-l1key="preUpdate"]')
-            core.disabled = preUpdate.disabled = jeeP.coreBlocked
+            core.disabled = jeeP.coreBlocked
             core.checked = !jeeP.coreBlocked
-            preUpdate.checked = false
             contentEl.querySelector('input[data-l1key="plugins"]').checked = jeeP.coreBlocked
           }
 
