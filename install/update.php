@@ -182,20 +182,6 @@ try {
 					}
 				}
 
-				if (init('preUpdate') == 1) {
-					echo "Update updater...";
-					rmove($cibDir . '/install/update.php', __DIR__ . '/update.php', false, array(), array('log' => true, 'ignoreFileSizeUnder' => 1));
-					echo "OK\n";
-					echo "Remove temporary files...";
-					rrmdir($tmp_dir);
-					echo "OK\n";
-					echo "Wait 10s before relaunch update\n";
-					sleep(10);
-					$_GET['preUpdate'] = 0;
-					jeedom::update($_GET);
-					echo "[PROGRESS][100]\n";
-					die();
-				}
 				try {
 					echo 'Clean temporary files (tmp)...';
 					shell_exec('rm -rf ' . __DIR__ . '/../install/update/*');

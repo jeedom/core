@@ -113,14 +113,6 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 					<div class="form-group">
 						<label><i class="fas fa-home"></i> Core</label>
 						<div class="form-group">
-							<label class="col-xs-6 control-label"> {{Pré-update}}
-								<sup><i class="fas fa-question-circle" data-title="{{Mettre d'abord le script d'update à jour}}"></i></sup>
-							</label>
-							<div class="col-xs-4">
-								<input type="checkbox" class="updateOption" data-l1key="preUpdate" /><i class="fas fa-retweet"></i>
-							</div>
-						</div>
-						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Sauvegarder avant}}
 								<sup><i class="fas fa-question-circle" data-title="{{Réaliser une sauvegarde avant de démarrer la mise à jour}}"></i></sup>
 							</label>
