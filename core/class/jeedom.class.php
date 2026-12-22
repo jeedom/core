@@ -948,22 +948,48 @@ class jeedom {
 
 	public static function backup(bool $_background = false) {
 		if ($_background) {
-			log::clear('backup');
-			$cmd = __DIR__ . '/../../install/backup.php';
-			$cmd .= ' >> ' . log::getPathToLog('backup') . ' 2>&1 &';
-			system::php($cmd, true);
+			self::runInBackground('backup');
 		} else {
 			require_once __DIR__ . '/../../install/backup.php';
 		}
 	}
 
-	private static function getBackupDir() {
-		if (substr(config::byKey('backup::path'), 0, 1) != '/') {
-			$backup_dir = __DIR__ . '/../../' . config::byKey('backup::path');
-		} else {
-			$backup_dir = config::byKey('backup::path');
+	private static function runInBackground(string $_action, array $_options = []) {
+		$lock = fileLock::reserveMaintenance();
+		$tracking = null;
+		try {
+			$command = ($_action === 'update' ? '' : system::getCmdSudo()) . 'php ' . escapeshellarg(__DIR__ . '/../../install/' . $_action . '.php');
+			foreach ($_options as $key => $value) {
+				$command .= ' ' . escapeshellarg($key . '=' . $value);
+			}
+			$log = log::getPathToLog($_action);
+			if ($_action === 'restore' && function_exists('registerCookieOptions') && isConnect('admin')) {
+				$tracking = restoreTracking::start();
+				$command .= ' ' . escapeshellarg('restoreTracking=' . $tracking['id']);
+				$options = registerCookieOptions(0);
+				$options['secure'] = $options['secure'] || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+				setcookie('jeedom_restore', $tracking['token'], $options);
+			}
+			log::clear($_action);
+			// Le script reprend la réservation sur stdin, y compris derrière sudo.
+			$descriptors = [
+				0 => ['file', '/dev/null', 'r'],
+				1 => ['file', $log, 'a'],
+				2 => ['redirect', 1],
+				3 => $lock,
+			];
+			$process = proc_open(['/bin/sh', '-c', $command . ' <&3 3<&- &'], $descriptors, $pipes);
+			if (!is_resource($process) || proc_close($process) !== 0) {
+				throw new RuntimeException(__('Impossible de lancer l’opération de maintenance.', __FILE__));
+			}
+			return $tracking['id'] ?? null;
+		} finally {
+			fclose($lock);
 		}
-		return realpath($backup_dir);
+	}
+
+	private static function getBackupDir() {
+		return realpath(calculPath(config::byKey('backup::path')));
 	}
 
 	private static function isValidBackup(string $_backup): bool {
@@ -1001,13 +1027,7 @@ class jeedom {
 			throw new Exception(__('Impossible de trouver le fichier :', __FILE__) . ' ' . basename($_backup));
 		}
 		if ($_background) {
-			log::clear('restore');
-			$cmd = __DIR__ . '/../../install/restore.php';
-			if ($_backup !== '') {
-				$cmd .= ' ' . escapeshellarg('backup=' . $_backup);
-			}
-			$cmd .= ' >> ' . log::getPathToLog('restore') . ' 2>&1 &';
-			system::php($cmd, true);
+			return self::runInBackground('restore', $_backup === '' ? [] : ['backup' => $_backup]);
 		} else {
 			global $BACKUP_FILE;
 			$BACKUP_FILE = $_backup;
@@ -1018,14 +1038,7 @@ class jeedom {
 	/****************************UPDATE*****************************************************************/
 
 	public static function update(array $_options = []) {
-		log::clear('update');
-		$params = '';
-		foreach ($_options as $key => $value) {
-			$params .= '"' . $key . '"="' . $value . '" ';
-		}
-		$cmd = __DIR__ . '/../../install/update.php ' . $params;
-		$cmd .= ' >> ' . log::getPathToLog('update') . ' 2>&1 &';
-		system::php($cmd);
+		self::runInBackground('update', $_options);
 	}
 
 	/****************************CONFIGURATION MANAGEMENT*****************************************************************/

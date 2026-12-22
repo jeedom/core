@@ -1,3 +1,23 @@
+<?php
+require_once __DIR__ . '/core/class/restoreTracking.class.php';
+
+header('Cache-Control: no-store');
+header('Cross-Origin-Resource-Policy: same-origin');
+header('X-Content-Type-Options: nosniff');
+$status = null;
+if (!in_array($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '', ['same-site', 'cross-site'], true)) {
+    $status = restoreTracking::status($_COOKIE['jeedom_restore'] ?? '', $_GET['status'] ?? null);
+}
+if (isset($_GET['status'])) {
+    header('Content-Type: application/json');
+    if ($status === null) {
+        http_response_code(403);
+        exit;
+    }
+    echo json_encode($status, JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -63,18 +83,9 @@
         <div class="message" id="message"></div>
         <div class="message"><?php echo date('Y-m-d H:i:s') ?></div>
     </div>
-    <?php 
-        try {
-            require_once __DIR__ . "/core/php/core.inc.php";
-            if(network::getUserLocation() == 'internal'){
-                echo '<div class="logs" id="logs">';
-                echo str_replace("\n","<br/>",file_get_contents(__DIR__.'/log/restore'));
-                echo '</div>';
-            }
-        } catch (\Throwable $th) {
-            //throw $th;
-        }
-    ?>
+    <?php if (($status['state'] ?? '') === 'running') { ?>
+        <pre class="logs" id="logs"><?= htmlspecialchars($status['log'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></pre>
+    <?php } ?>
     <script>
         function getBrowserLanguage() {
             return (navigator.language || navigator.userLanguage).toLowerCase();
@@ -97,7 +108,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             displayMessage();
             const element = document.getElementById('logs');
-            element.scrollTop = element.scrollHeight;
+            if (element) element.scrollTop = element.scrollHeight;
             window.setTimeout(function() {
                 window.location.reload();
             }, 10000);
