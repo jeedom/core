@@ -10,19 +10,22 @@ Es stehen weitere Funktionen zur Verwaltung von Erweiterungen zur Verfügung (l�
 
 Oben auf der Seite, unabhängig von der Registerkarte, befinden sich die Schaltflächen.
 
-Jeedom verbindet sich regelmäßig mit dem Market, um zu prüfen, ob Updates verfügbar sind. Das Datum der letzten Überprüfung wird oben links auf der Seite angezeigt.
+Das Datum der letzten Überprüfung wird oben links auf der Seite angezeigt. Beim Öffnen startet Jeedom die Suche erneut, wenn sie bereits länger als zwei Stunden zurückliegt. Über die Schaltfläche **Auf Updates prüfen** kann die Suche jederzeit manuell gestartet werden.
 
-Wenn beim Öffnen der Seite seit der letzten Überprüfung mehr als zwei Stunden vergangen sind, führt Jeedom automatisch eine erneute Überprüfung durch.
-Sie können auch die Schaltfläche **Nach Updates suchen** verwenden, um dies manuell durchzuführen.
-Wenn Sie eine manuelle Überprüfung durchführen möchten, können Sie auf die Schaltfläche „Nach Updates suchen“ klicken.
+Jeedom benachrichtigt Sie über neue Versionen der Plugins. Sie entscheiden, wann Sie diese installieren möchten. Um ein einzelnes Plugin zu aktualisieren, klicken Sie in der entsprechenden Zeile auf **Aktualisieren**. Um mehrere Plugins gleichzeitig zu aktualisieren, verwenden Sie die Schaltfläche oben auf der Seite und aktivieren Sie das Kontrollkästchen **Plugins aktualisieren**. Ab Version 4.7 ist dieses Kontrollkästchen standardmäßig deaktiviert.
 
 Die Schaltfläche **Speichern** sollten Sie verwenden, wenn Sie die Optionen in der Tabelle unten ändern, um festzulegen, dass bestimmte Plugins bei Bedarf nicht aktualisiert werden sollen.
+
+## Umstellung auf Jeedom 4.7
+
+- **Market** — Melden Sie sich nach dem Update unter **Einstellungen → System → Konfiguration → Updates/Market** erneut bei Ihrem Konto an.
+- **Node.js** — Jeedom 4.7 installiert bei Bedarf Node.js 22, um die Kompatibilität mit den Luna-Geräten unter Debian 11 zu gewährleisten. Wenn Sie bereits Node.js 24 installiert haben, können Sie diese Version beibehalten.
+- **Docker** — Für stabile Versionen werden offizielle Images veröffentlicht. Die Bereitstellung des Testkanals `release` in Jeedom löst die Veröffentlichung eines Docker-4.7-Images nicht aus.
 
 ## Core aktualisieren
 
 Mit der Schaltfläche **Aktualisieren** können Sie den Core, die Plugins oder beides aktualisieren.
 Sobald Sie darauf geklickt haben, werden folgende Optionen angezeigt:
-- **Vorab-Update**: Ermöglicht die Aktualisierung des Update-Skripts, bevor die neuen Updates angewendet werden. Wird in der Regel auf Anfrage des Supports verwendet.
 - **Vorher sichern**: Führt vor dem Update eine Sicherung von Jeedom durch. Die Sicherung erfolgt ausschließlich lokal (weder über Market noch über Samba).
 - **Plugins aktualisieren**: Ermöglicht es, die Plugins in das Update einzubeziehen.
 - **Core aktualisieren**: Ermöglicht es, den Jeedom-Kern (den Core) in das Update einzubeziehen.

@@ -298,13 +298,13 @@ Hier sind also die verschiedenen verfügbaren Optionen:
 
 Die Liste der gesperrten IP-Adressen finden Sie am Ende dieser Seite. Dort sind die IP-Adresse, das Datum der Sperrung und das geplante Ende der Sperrung aufgeführt.
 
-## Registerkarte „Update/Market“
+## Registerkarte „Updates/Market“
 
 ### Jeedom-Update
 
 - **Update-Quelle**: Wählen Sie die Update-Quelle für den Jeedom-Core aus.
 - **Core-Version**: Zu ladende Core-Version.
-- **Automatisch nach Updates suchen**: Legt fest, ob automatisch nach neuen Updates gesucht werden soll (Achtung: Um eine Überlastung des Market zu vermeiden, kann sich der Zeitpunkt der Überprüfung ändern).
+- Mit der Option **Automatische Update-Prüfung** können Sie nach neuen Versionen des Core und der Plugins suchen. Der Zeitpunkt der Überprüfung kann variieren, um die Anfragen an den Market zu verteilen. Anschließend wählen Sie im **Update-Center** die Updates aus, die installiert werden sollen.
 
 ### The repositories
 
@@ -327,9 +327,10 @@ Repository zur Verbindung von Jeedom mit GitHub.
 
 Repository zur Anbindung von Jeedom an den Market; die Verwendung dieses Repositorys wird dringend empfohlen. Achtung: Supportanfragen können abgelehnt werden, wenn Sie ein anderes Repository als dieses verwenden.
 
-- **Adresse**: Adresse des Marktes. (https://market.jeedom.com).
-- **Benutzername**: Ihr Benutzername im Market.
-- **Passwort**: Ihr Passwort für den Market.
+Nach dem Update von Jeedom 4.6 auf 4.7 klicken Sie auf **Mit dem Market verbinden** und geben Sie Ihre Market-Anmeldedaten ein. Vergewissern Sie sich, dass der Status auf **Verbunden** wechselt und dass das angezeigte Konto korrekt ist.
+
+Das Passwort für Ihre Cloud-Backups unterscheidet sich von dem für Ihr Market-Konto.
+
 - **[Cloud-Backup] Name**: Name Ihres Cloud-Backups (Achtung: Der Name muss für jedes Jeedom-System eindeutig sein, da es sonst zu Überschreibungen kommen kann).
 - **[Cloud-Backup] Passwort**: Passwort für das Cloud-Backup. WICHTIG: Sie dürfen es auf keinen Fall verlieren, da es keine Möglichkeit gibt, es wiederherzustellen. Ohne dieses Passwort können Sie Ihre Wiederherstellung von Jeedom nicht mehr durchführen.
 - **[Cloud-Backup] Häufigkeit des vollständigen Backups**: Häufigkeit des vollständigen Cloud-Backups. Ein vollständiges Backup dauert länger als ein inkrementelles Backup (bei dem nur die Änderungen übertragen werden). Es wird empfohlen, einmal im Monat ein vollständiges Backup durchzuführen.
@@ -414,6 +415,14 @@ Für jeden Plugin-API-Schlüssel können Sie den Zugriff auf die Core-Methoden (
 >
 > Diese Registerkarte ist Experten vorbehalten.
 > Wenn Sie Jeedom mit einer dieser beiden Lösungen modifizieren, kann es sein, dass der Support Ihnen keine Hilfe leistet.
+
+### Debian-Sicherheitsupdates
+
+Klicken Sie in Jeedom 4.7 auf **Aktivieren**, damit Debian seine Sicherheitspatches automatisch installiert. Diese Option setzt Debian mit systemd und sudo voraus. In Docker- und LXC-Containern ist sie nicht verfügbar, auch wenn auf der Seite „Zustand“ **DIY** angezeigt wird.
+
+Der erste Durchgang erfolgt in der Regel innerhalb von 24 Stunden nach der Aktivierung. Bis dahin kann die Meldung **Kein Durchgang registriert** angezeigt werden. Über die Schaltfläche **Aktualisieren** werden der Status und das Datum des letzten Durchgangs neu geladen, ohne dass eine Installation gestartet wird.
+
+Wenn Jeedom anzeigt, dass ein Neustart der Box erforderlich ist, starten Sie das Gerät neu. Ein Neustart von Jeedom allein reicht nicht aus. Wenn Debian bereits automatische Updates verwaltet, behält Jeedom die bestehende Konfiguration bei, die möglicherweise weitere Repositories enthält.
 
 ### Systemprüfungen
 

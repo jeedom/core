@@ -298,13 +298,13 @@ Here are the various options available:
 
 The list of banned IP addresses is at the bottom of this page. There you will find the IP address, the date the ban was imposed, and the scheduled end date of the ban.
 
-## Update/Market tab
+## Updates/Market tab
 
 ### Jeedom Update
 
 - **Update Source**: Select the update source for the Jeedom core.
 - **Core version**: Core version to download.
-- **Automatically check for updates**: Specifies whether to automatically check for new updates (note: to avoid overloading the Market, the check time may change).
+- The **Automatic Update Check** option allows you to check for new versions of the Core and plugins. The check time may vary to distribute requests to the Market. You can then choose which updates to install in the **Update Center**.
 
 ### Repositories
 
@@ -327,9 +327,10 @@ Repository used to connect Jeedom to GitHub.
 
 This repository is used to connect Jeedom to the Market; we strongly recommend using this repository. Please note: any support request may be denied if you use a repository other than this one.
 
-- **Address**: Market address. (https://market.jeedom.com).
-- **Username**: Your username on the Market.
-- **Password**: Your Market password.
+After upgrading from Jeedom 4.6 to 4.7, click **Connect to the Market** and enter your Market credentials. Verify that the status changes to **Connected** and that the displayed account is correct.
+
+The password for your cloud backups is different from the one for your Market account.
+
 - **[Cloud Backup] Name**: Name of your cloud backup (note: this must be unique for each Jeedom instance, otherwise they may overwrite each other).
 - **[Cloud Backup] Password**: Cloud backup password. IMPORTANT: You must not lose this password under any circumstances; there is no way to recover it. Without it, you will no longer be able to perform Restoration on your Jeedom.
 - **[Cloud Backup] Full Backup Frequency**: Frequency of full cloud backups. A full backup takes longer than an incremental backup (which only sends the changes). It is recommended to perform one per month.
@@ -414,6 +415,14 @@ For each plugin API key, you can disable the core (general) methods to limit the
 >
 > This tab is for experts only.
 > If you modify Jeedom using either of these two solutions, support may refuse to assist you.
+
+### Debian Security Updates
+
+In Jeedom 4.7, click **Enable** to have Debian automatically install its security patches. This option requires Debian with systemd and sudo. It is not available in Docker and LXC containers, even if the Health page shows **DIY**.
+
+The first visit usually takes place within 24 hours of activation. Until then, **No visits recorded** may be displayed. The **Refresh** button updates the status and date of the last visit without initiating an installation.
+
+If Jeedom indicates that the router needs to be restarted, restart the device. Restarting Jeedom alone is not enough. If Debian was already handling automatic updates, Jeedom retains the existing configuration, which may include other repositories.
 
 ### System Checks
 
