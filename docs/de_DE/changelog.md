@@ -1,52 +1,54 @@
-# Änderungsprotokoll Jeedom V4.6
+# Änderungsprotokoll Jeedom V4.7
 
-## 4.6.2
+## 4.7.0
 
-- Behebung einer PHP-Sicherheitslücke: ACHTUNG, die Standardkonfiguration „apache_security“ wurde unter Einbeziehung der empfohlenen Maßnahmen wiederhergestellt. Falls Sie diese geändert hatten, überprüfen Sie bitte Ihre Konfiguration.
+>**WICHTIG**
+>
+>Erstellen Sie vor dem Update eine Sicherungskopie.\
+>Jeedom 4.7 läuft unter Debian 11, 12 und 13. Da Debian 11 nicht mehr weiterentwickelt wird, empfehlen wir Ihnen, auf Debian 12 oder 13 umzusteigen.
 
+### Neuheiten
 
-## 4.6.1
+- **Neue Anmeldeseite** mit einer Funktion für **vergessene Passwörter**: Ein Link zum Zurücksetzen des Passworts kann direkt über die Anmeldeseite angefordert werden
+- **Audit-Protokoll**: Ein neues Protokoll zeichnet die von und an Benutzern durchgeführten Aktionen auf *(Anmeldungen, Abmeldungen, Änderungen von Passwörtern oder API-Schlüsseln, Anlegen und Löschen von Benutzern…)*
+- **Registrierte Geräte**: Ihre Gültigkeitsdauer ist nun einstellbar
+- **Debian-Sicherheitsupdates**: Diese können automatisch über „Einstellungen“ → „System“ → „Konfiguration“ → „OS/DB“ installiert werden.
+- **Kompatibilität mit Debian 13** *(Trixie)*
+- **Hintergrund**: Ein Speichermodus ermöglicht es, die bei einer Bestellung gespeicherten Werte zu reduzieren *(z. B. nur den letzten Tageswert für einen Strom-, Gas- oder Wasserzähler zu behalten)*
+- **Grafiken**: neue Version der Grafikbibliothek und zuverlässigere Echtzeit-Aktualisierung *(Zoom beibehalten, Maßstab angepasst)*
+- **Plugins**: Neues Fenster zum Hinzufügen von Plugins. Bei einem globalen Update sind die Plugins nicht mehr standardmäßig ausgewählt.
+- **Update-Seite**: einheitliche Schaltflächen und Symbole, aktualisierte Update-Benachrichtigung nach jeder Aktion
+- **Seite „Gesundheit“**: Überarbeitete Diagnosen und Warnung, falls die ausgewählte Core-Version nicht mehr existiert
+- **Plugin-Abhängigkeiten**: Jeedom wartet auf den Abschluss der automatischen Systemaktualisierungen, anstatt einen Fehler zu melden. Bei einer Blockierung steht unter „Einstellungen“ → „System“ → „Konfiguration“ → „OS/DB“ die Schaltfläche „APT entsperren“ zur Verfügung.
+- Neue Jeedom-Logos
 
-- Korrektur beim Bearbeiten eines Szenarios, dessen Timeout in der Datenbank *null* ist
+### Was Sie vor dem Update wissen sollten
 
-## 4.6.0
-
-### Neue Funktionen
-
-- Hinzufügen eines „Solange“-Blocks in Szenarien ([Details](https://github.com/jeedom/core/pull/3234){:target="_blank"})
-- Neue Methode zur Übersetzung der Benutzeroberfläche ([Details](https://github.com/jeedom/core/pull/3251){:target="_blank"})
-- Zusammenführung der bisherigen Zeit-Widgets *(`timeXxxx`)* zu den Standard-Widgets mit Parameter `time` entsprechend ([Details](https://github.com/jeedom/core/pull/3332){:target="_blank"})
-- [Erweitert] Hinzufügen eines `healthcheck` für Installationen unter Docker ([Details](https://github.com/jeedom/core/pull/2998){:target="_blank"})
+- **Text-Info-Widgets**: Der darin enthaltene HTML-Code wird aus Sicherheitsgründen nicht mehr interpretiert. Ein Widget, das formatierten Text anzeigte, kann nun anders aussehen.
+- **Widgets mit Bildschaltflächen**: Die Bilder müssen echte Bilder sein, maximal 10 MB groß sein und sich in Jeedom oder unter einer Webadresse befinden
+- **API**: Die Berechtigungen des Benutzerprofils gelten nun überall. Ein API-Zugriff mit einem eingeschränkten Profil kann nun dort verweigert werden, wo er zuvor noch zugelassen war.
+- **Objekte**: Der Parameter „Anzuzeigender Name“ wurde entfernt
+- **Designs**: Korrektur doppelter Widgets in den Hover- und Klickbereichen. Überprüfen Sie die Position Ihrer Widgets in diesen Bereichen
+- **Batterie**: Die Statusmeldungen und Meldungen zum Akkustand wurden überarbeitet
+- **Entfernt**: System- und Paket-Updates über Jeedom *(ersetzt durch Debian-Sicherheitsupdates)*, das Senden von Verlaufsdaten an InfluxDB und die Unterstützung des Webservers nginx
+- **Passwörter**: Die Speicherung wurde verbessert. Die Umstellung erfolgt automatisch bei der nächsten Anmeldung, ohne dass Sie etwas tun müssen.
 
 ### Korrekturen
 
-- Korrektur der automatischen Aktualisierung der Diagramme ([Details](https://github.com/jeedom/core/pull/3178){:target="_blank"})
-- Korrektur der mathematischen Funktion `randText` ([Details](https://github.com/jeedom/core/pull/3197){:target="_blank"})
-- Verbesserung der Zuverlässigkeit bei der Verwendung spezifischer Aktionen außerhalb eines Szenarios ([Details](https://github.com/jeedom/core/pull/3228){:target="_blank"})
-- Korrektur der Datumsbereichsauswahl *(Zoom)* mit Gruppierung im Verlauf ([Details](https://github.com/jeedom/core/pull/3242){:target="_blank"})
-- Verbesserte Verwaltung der Reinigung von Plugin-Protokollen ([Details](https://github.com/jeedom/core/pull/3245){:target="_blank"})
-- Korrektur der Tag-Übergabe bei der Ausführung eines Szenarios auf sich selbst ([Details](https://github.com/jeedom/core/pull/3255){:target="_blank"})
-- Schutz vor Befehlsinjektionen in der TTS-API ([Details](https://github.com/jeedom/core/pull/3261){:target="_blank"})
-- Schutz vor SQL-Injection in der View-Verwaltung ([Details](https://github.com/jeedom/core/pull/3267){:target="_blank"})
-- Schutz vor SQL-Injektionen bei der Archivierung von Verlaufsdaten ([Details](https://github.com/jeedom/core/pull/3268){:target="_blank"})
-- Korrektur der Sichtbarkeit des Felds „Timeline-Ordner“ in Szenarien ([Details](https://github.com/jeedom/core/pull/3305){:target="_blank"})
-- Behebung eines Fehlers, der dazu führen konnte, dass die Protokolle der Szenarien zufällig geleert wurden ([Details](https://github.com/jeedom/core/pull/3316){:target="_blank"})
-- Angleichung der maximalen Ausführungsdauer der Szenarioblöcke „Schleife“ und „Solange“ sowie der Aktionen „Warten“ und „Pause“ *(maximal 1 Stunde)* ([Details](https://github.com/jeedom/core/pull/3341){:target="_blank"})
-- Entfernen ungerechtfertigter Warnungen des Ausdrucksprüfers ([Details](https://github.com/jeedom/core/pull/3349){:target="_blank"})
-- Korrektur der Anzeige der Einheiten in der Befehlsliste ([Details](https://github.com/jeedom/core/pull/3362){:target="_blank"})
-- Korrektur der Schaltflächen für den Zugriff auf das Changelog des Kerns im Update-Center ([Details](https://github.com/jeedom/core/pull/3368){:target="_blank"})
-- [Erweitert] Behebung von Fehlern in der Proxy-Konfiguration ([Details](https://github.com/jeedom/core/pull/3238){:target="_blank"})
-- [Erweitert] Korrektur der Updates über die API ([Details](https://github.com/jeedom/core/pull/3352){:target="_blank"})
-- [Verschiedenes] Zahlreiche Optimierungen und Code-Korrekturen sowohl auf der Benutzeroberfläche (`Javascript`) sowie den Betrieb des Kerns (`PHP`)
-
-### Dokumentationen
-
-- Automatische Erstellung von Versionshinweisen im Zuge der Integrationen ([Details](https://github.com/jeedom/core/pull/3278){:target="_blank"})
-- Aktualisierung der Dokumentation zu Szenarien mit dem Block „Solange“ und der maximalen Ausführungsdauer ([Details](https://github.com/jeedom/core/pull/3345){:target="_blank"})
-- Die Dokumentation zu den Widgets wurde komplett überarbeitet und erweitert ([Details](https://github.com/jeedom/core/pull/3345){:target="_blank"})
-- [Entwickler] Hinzufügen von PHPDoc in die Klassendateien ([Details](https://github.com/jeedom/core/pull/3365){:target="_blank"})
+- **Updates**: Jeedom startet nach einem Update immer neu
+- **Szenarien**: Eine ungültige Verzögerung in einem „In“-Block führt nicht mehr dazu, dass die Aktionen sofort ausgeführt werden. Korrektur bei Dezimalverzögerungen, beim Abbrechen geplanter Aktionen und bei Auslösern, auf die ein Leerzeichen folgt
+- **Variablen und Zusammenfassungen**: Werte und Benachrichtigungen werden korrekt aktualisiert
+- **Backups**: Große Cloud-Backups scheitern nicht mehr aus Platzmangel, und das aktuelle Backup wird nicht mehr gelöscht, wenn die maximale Größe erreicht ist
+- **Plugin-Abhängigkeiten**: Keine Blockaden mehr, wenn ein Plugin ein anderes installiert oder wenn der Systemplaner angehalten wird
+- **Serielle Anschlüsse**: Es werden nur die tatsächlich vorhandenen Geräte angezeigt
+- **Externer Zugriff**: Nach der Aktivierung des Jeedom-DNS wird in der Adresse kein „http:“ mehr angezeigt
+- **Zwei-Faktor-Authentifizierung**: Der QR-Code wird auf allen Boxen angezeigt
+- **Geplante Aufgaben**: Diese werden bei bestimmten Installationen nicht mehr ignoriert
+- **Start**: Jeedom startet ordnungsgemäß, auch wenn die Datenbank erst langsam einsatzbereit ist
+- **Benutzeroberfläche**: Umfassende Symbolauswahl mit verbesserter Suchfunktion, Sprachnamen in der jeweiligen Landessprache, Dokumentation in Ihrer Sprache, korrekte Darstellung von Apostrophen in den Meldungen
+- **Sicherheit**: Mehrere Sicherheitslücken behoben *(Zugriff auf Szenarien und sensible Einstellungen, Befehlsinjektionen, Benutzerdaten, PHP-Sicherheitslücken)*
+- Zahlreiche weitere Korrekturen und Optimierungen
 
 >**INFORMATION**
 >
->Diese Version führt zudem eine neue Struktur in der Entwicklung von Jeedom ein, die nun auf drei Hauptzweigen basiert: `develop` *(kontinuierliche Integration)* → `release` *(nächste stabile Version)* → `master` *(stabil)*. Die alten Zweige `alpha`, `beta` und `V4-stable` werden in Kürze entfernt.\
->Dokumentationen [Jeedom-Beta-Test](https://doc.jeedom.com/contribute/de_DE/beta){:target="_blank"}, [Zur Dokumentation beitragen](https://doc.jeedom.com/contribute/de_DE/doc){:target="_blank"} und [Zum Kern oder zu den Plugins beitragen](https://doc.jeedom.com/contribute/de_DE/core){:target="_blank"} wurden entsprechend überarbeitet.
+>Die vollständige Liste der Änderungen für Entwickler ist in den [Versionshinweise](https://github.com/jeedom/core/blob/master/docs/release-notes.md){:target="_blank"}.
