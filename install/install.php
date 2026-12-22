@@ -36,8 +36,15 @@ try {
 	require_once __DIR__ . '/../core/class/system.class.php';
 	echo "****Install jeedom at (" . date('Y-m-d H:i:s') . ")****\n";
 	/*         * ***************************INSTALLATION************************** */
-	if (version_compare(PHP_VERSION, '7.4', '<')) {
-		throw new Exception('Jeedom nécessite PHP 7.4 ou plus (actuellement : ' . PHP_VERSION . ')');
+	// The Core is loaded only after the database schema has been created.
+	$manifest = __DIR__ . '/../requirements.json';
+	$requirements = is_readable($manifest) ? json_decode(file_get_contents($manifest), true) : null;
+	$minPhpVersion = $requirements['minPhpVersion'] ?? null;
+	if (!is_string($minPhpVersion) || $minPhpVersion === '') {
+		throw new Exception('Fichier requirements.json absent ou invalide.');
+	}
+	if (version_compare(PHP_VERSION, $minPhpVersion, '<')) {
+		throw new Exception('Jeedom nécessite PHP ' . $minPhpVersion . ' ou plus (actuellement : ' . PHP_VERSION . ')');
 	}
 	echo "\nInstallation of Jeedom\n";
 	echo "Installating database...";
