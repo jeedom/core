@@ -77,7 +77,7 @@ repair() {
     pid=$(apt_holder) || abort 10 "Plusieurs opérations en cours ou verrous illisibles."
     (( pid == 0 )) || abort 10 "Une autre opération a démarré. Réessayer plus tard."
     echo "Configuration des paquets en attente…"
-    if [[ $mode == --start ]]; then
+    if [[ $mode != terminal ]]; then
         DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a 8>&- 9>&- ||
             abort 1 "Échec de la configuration des paquets. Consulter les erreurs ci-dessus."
     else
@@ -93,7 +93,12 @@ if [[ $mode == terminal && ! -t 0 ]]; then
 fi
 
 exec 8>>/run/jeedom-apt-repair.lock
-flock -n 8 || abort 12 "Un déblocage est déjà en cours."
+if [[ $mode == --run ]]; then
+    # Le lanceur garde le verrou jusqu'à sa sortie.
+    flock -w 30 8 || abort 12 "Un déblocage est déjà en cours."
+else
+    flock -n 8 || abort 12 "Un déblocage est déjà en cours."
+fi
 exec 9>>/var/lib/apt/daily_lock
 case "$mode" in
     --check)
@@ -108,7 +113,22 @@ case "$mode" in
         inspect
         [[ $target == "${2:-}" ]] || abort 13 "La situation a changé. Relancer le diagnostic."
         echo "[$(date '+%F %T')] Déblocage APT demandé depuis Jeedom."
-        repair "$target" </dev/null &
+        if [[ -d /run/systemd/system ]] && command -v systemd-run >/dev/null; then
+            # Lancé depuis Apache, dpkg serait arrêté avec lui si un paquet redémarre le service.
+            log=$(readlink -f /proc/$$/fd/1 || true)
+            output=()
+            if [[ -f $log ]]; then
+                output=(--property="StandardOutput=append:$log" --property="StandardError=append:$log")
+            fi
+            systemd-run --quiet --no-block --collect --unit=jeedom-apt-repair "${output[@]}" \
+                /bin/bash "$(readlink -f "$0")" --run "$target" ||
+                abort 1 "Impossible de lancer le déblocage."
+        else
+            repair "$target" </dev/null &
+        fi
+        ;;
+    --run)
+        repair "${2:-}"
         ;;
     terminal)
         inspect
