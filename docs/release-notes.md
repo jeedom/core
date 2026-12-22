@@ -47,6 +47,8 @@
 ## Fixes
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-22 19:40:33 | Éviter le blocage de FRP lors de la bascule depuis OpenVPN | [#3824](https://github.com/jeedom/core/pull/3824) |
+| 2026-12-22 19:39:53 | Éviter la boucle de redirection du design par défaut sur mobile | [#3850](https://github.com/jeedom/core/pull/3850) |
 | 2026-12-22 19:39:28 | Éviter les infobulles vides au survol des légendes de graphiques | [#3869](https://github.com/jeedom/core/pull/3869) |
 | 2026-12-22 19:38:58 | Mettre à jour Highcharts Stock en 12.6.2 et désactiver le repli vers le serveur d’export | [#3856](https://github.com/jeedom/core/pull/3856) |
 | 2026-12-22 19:38:33 | Corriger la Timeline, le déblocage APT et les alertes needrestart (suite revue 4.7) | [#3871](https://github.com/jeedom/core/pull/3871) |
@@ -170,6 +172,8 @@
 ## Documentations
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-22 19:43:53 | Ajouter le changelog de la 4.7.0 | [#3820](https://github.com/jeedom/core/pull/3820) |
+| 2026-12-22 19:41:00 | Préciser les changements de la 4.7 dans la documentation française | [#3870](https://github.com/jeedom/core/pull/3870) |
 | 2026-12-18 09:24:35 | Ajouter un guide de contribution pour les agents dans AGENTS.md | [#3811](https://github.com/jeedom/core/pull/3811) |
 | 2026-10-04 09:16:21 | Update instructions for clarity and accuracy | [#3551](https://github.com/jeedom/core/pull/3551) |
 | 2026-09-25 16:15:34 | Harmonize the CI status badge in the READMEs | [#3541](https://github.com/jeedom/core/pull/3541) |
