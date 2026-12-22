@@ -10,19 +10,22 @@ Hay disponibles otras funciones de gestión de extensiones (eliminar, reinstalar
 
 En la parte superior de la página, independientemente de la pestaña, se encuentran los botones de control.
 
-Jeedom se conecta periódicamente al Market para comprobar si hay actualizaciones disponibles. La fecha de la última comprobación aparece en la parte superior izquierda de la página.
+La fecha de la última comprobación aparece en la parte superior izquierda de la página. Al abrir la aplicación, Jeedom vuelve a iniciar la búsqueda si han pasado más de dos horas desde la última. El botón **Comprobar actualizaciones** permite iniciarla en cualquier momento.
 
-Al abrir la página, si han pasado más de dos horas desde la última comprobación, Jeedom vuelve a realizarla automáticamente.
-También puedes utilizar el botón **Comprobar actualizaciones** para hacerlo manualmente.
-Si quieres realizar una comprobación manual, puedes pulsar el botón «Comprobar actualizaciones».
+Jeedom te avisa de las nuevas versiones de los complementos. Tú decides cuándo instalarlas. Para actualizar un solo complemento, haz clic en **Actualizar** en su fila. Para actualizar varios, utiliza el botón de la parte superior de la página y marca **Actualizar los complementos**. A partir de la versión 4.7, esta casilla viene desmarcada por defecto.
 
 El botón **Guardar** debe utilizarse cuando modifiques las opciones de la tabla que aparece más abajo, para indicar que no se actualicen determinados complementos si es necesario.
+
+## Actualización a Jeedom 4.7
+
+- **Market** — Tras la actualización, vuelve a iniciar sesión en tu cuenta en **Ajustes → Sistema → Configuración → Actualizaciones/Market**.
+- **Node.js** — Jeedom 4.7 instala Node.js 22 si es necesario para mantener la compatibilidad con los dispositivos Luna que funcionan con Debian 11. Si ya tienes Node.js 24, puedes conservarlo.
+- **Docker** — Las imágenes oficiales se publican para las versiones estables. La disponibilidad del canal de pruebas `release` en Jeedom no activa la publicación de una imagen de Docker 4.7.
 
 ## Actualizar el Core
 
 El botón **Actualizar** permite actualizar el Core, los complementos o ambos.
 Una vez que hayas hecho clic en él, aparecerán estas opciones:
-- **Preactualización**: Permite actualizar el script de actualización antes de aplicar las nuevas actualizaciones. Se suele utilizar a petición del servicio de asistencia técnica.
 - **Hacer una copia de seguridad antes**: Realiza una copia de seguridad de Jeedom antes de llevar a cabo la actualización. La copia de seguridad se realiza únicamente de forma local (ni en Market ni en Samba).
 - **Actualizar los complementos**: Permite incluir los complementos en la actualización.
 - **Actualizar el núcleo**: Permite incluir el núcleo de Jeedom (el Core) en la actualización.
