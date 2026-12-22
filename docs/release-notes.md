@@ -3,6 +3,7 @@
 ## New core features
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-22 19:31:40 | Vérifier les prérequis du Core avant la mise à jour | [#3828](https://github.com/jeedom/core/pull/3828) |
 | 2026-12-18 09:24:22 | Gérer les mises à jour de sécurité Debian à la demande dans OS/DB | [#3809](https://github.com/jeedom/core/pull/3809) |
 | 2026-12-18 09:00:00 | feat(update): check core branch validity and alert if missing | [#3375](https://github.com/jeedom/core/pull/3375) |
 | 2026-11-03 13:56:32 | Intégration DNS FRP : Jeego et client natif | [#3611](https://github.com/jeedom/core/pull/3611) |
@@ -46,6 +47,16 @@
 ## Fixes
 | Merge date | Title | PR |
 | --- | --- | --- |
+| 2026-12-22 19:40:33 | Éviter le blocage de FRP lors de la bascule depuis OpenVPN | [#3824](https://github.com/jeedom/core/pull/3824) |
+| 2026-12-22 19:39:53 | Éviter la boucle de redirection du design par défaut sur mobile | [#3850](https://github.com/jeedom/core/pull/3850) |
+| 2026-12-22 19:39:28 | Éviter les infobulles vides au survol des légendes de graphiques | [#3869](https://github.com/jeedom/core/pull/3869) |
+| 2026-12-22 19:38:58 | Mettre à jour Highcharts Stock en 12.6.2 et désactiver le repli vers le serveur d’export | [#3856](https://github.com/jeedom/core/pull/3856) |
+| 2026-12-22 19:38:33 | Corriger la Timeline, le déblocage APT et les alertes needrestart (suite revue 4.7) | [#3871](https://github.com/jeedom/core/pull/3871) |
+| 2026-12-22 19:37:52 | Éviter le redémarrage d’Apache et gérer les verrous APT pendant la migration en 4.7 | [#3866](https://github.com/jeedom/core/pull/3866) |
+| 2026-12-22 19:36:49 | Fiabiliser les sauvegardes et les restaurations depuis l’interface et la ligne de commande | [#3855](https://github.com/jeedom/core/pull/3855) |
+| 2026-12-22 19:31:13 | Corriger les faux positifs lors du contrôle des dépendances Composer | [#3827](https://github.com/jeedom/core/pull/3827) |
+| 2026-12-22 19:30:49 | Signaler les contrôles MariaDB absents ou en échec lors d’une sauvegarde | [#3868](https://github.com/jeedom/core/pull/3868) |
+| 2026-12-22 19:30:22 | Suspendre les appels AJAX pendant le remplacement de la base en restauration | [#3867](https://github.com/jeedom/core/pull/3867) |
 | 2026-12-18 11:44:29 | Dépendances : ne plus bloquer les installations imbriquées et détecter un atd arrêté | [#3817](https://github.com/jeedom/core/pull/3817) |
 | 2026-12-18 09:24:59 | Éviter les conflits entre l’installation des dépendances et les mises à jour automatiques APT | [#3808](https://github.com/jeedom/core/pull/3808) |
 | 2026-12-18 09:01:23 | fix: skip array values when replacing tags in pre/post exec actions | [#3781](https://github.com/jeedom/core/pull/3781) |
