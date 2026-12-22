@@ -449,6 +449,10 @@
         "min": "min",
         "n\\'a pas envoyé de message depuis plus de": "has not sent a message for more than"
     },
+    "core\/class\/fileLock.class.php": {
+        "Impossible de verrouiller les opérations de maintenance.": "Unable to lock maintenance operations.",
+        "Une sauvegarde, une restauration, une installation ou une mise à jour est déjà en cours.": "A backup, Restoration, installation, or update is already in progress."
+    },
     "core\/class\/frp.class.php": {
         "Adresse de relais FRP invalide": "Invalid FRP relay address",
         "Architecture FRP non prise en charge": "FRP architecture not supported",
@@ -586,6 +590,7 @@
         "Espace temporaire disponible": "Temporary space available",
         "Espace temporaire faible, désactiver les plugins un à un pour identifier le responsable si le problème persiste après redémarrage": "If memory usage is low, disable plugins one by one to identify the culprit if the problem persists after a restart",
         "Impossible d\\'écrire": "Unable to write",
+        "Impossible de lancer l’opération de maintenance.": "Unable to start the maintenance operation.",
         "Impossible de trouver le fichier :": "Unable to find file:",
         "Journal du noyau inaccessible, vérification impossible": "Kernel log inaccessible; verification impossible",
         "Le moteur de scénarios est actif": "The scenario engine is active",
@@ -958,14 +963,19 @@
         "Echec lors du téléchargement du plugin (taille inférieure à 100 octets), veuillez réessayer plus tard. Cela peut être dû à une absence de connexion au market (effectuez un test de connexion depuis la configuration générale), lié à un manque d'espace disque, une version minimale requise ou un souci sur le plugin ou son achat, etc...": "Failed to download plugin (size less than 100 bytes), please try again later. This may be due to a lack of connection to the market (perform a connection test from the general configuration), linked to a lack of disk space, a minimum version required or a problem with the plugin or its purchase, etc",
         "Erreur lors de la récuperation de la derniere version de Jeedom, url :": "Error while retrieving the latest version of Jeedom, url:",
         "Extension du fichier non valide (autorisé .zip) :": "Invalid file extension (authorized .zip):",
+        "Fichier requirements.json absent. Vérifiez la source de mise à jour du Core.": "The requirements.json file is missing. Check the Core update source.",
+        "Fichier requirements.json invalide. Vérifiez la source de mise à jour du Core.": "Invalid requirements.json file. Check the Core update source.",
         "Impossible d'installer le plugin. Le nom du plugin est différent de l'ID ou le plugin n'est pas correctement formé. Veuillez contacter l'auteur": "Unable to install plugin. The plugin name is different from the ID or the plugin is not properly formed. Please contact the author",
         "Impossible d'installer le plugin. Les fichiers n'ont pas pu être décompressés": "Unable to install plugin. Files could not be unzipped",
         "Impossible de créer le dossier": "Unable to create folder",
         "Impossible de créer le dossier  :": "Unable to create folder:",
         "Impossible de décompresser l'archive zip": "Unable to unpack zip archive",
+        "Impossible de lire la version cible du Core. Vérifiez la source et relancez la recherche des mises à jour.": "Unable to read the target version of the Core. Check the source and try searching for updates again.",
+        "Impossible de télécharger requirements.json. Vérifiez la connexion et relancez la recherche des mises à jour.": "Unable to download requirements.json. Check your connection and try searching for updates again.",
         "L'identifiant du plugin ne peut pas être vide": "The plugin ID cannot be empty",
         "La branche ou le tag du core est introuvable. Choisissez une version valide dans Réglages → Système → Configuration → Mises à jour\/Market.": "The core branch or tag cannot be found. Select a valid version in Settings → System → Configuration → Updates\/Market.",
         "La source \"%s\" est introuvable ou inactive.": "The source \"%s\" cannot be found or is inactive.",
+        "Mise à jour vers le Core %s impossible. Environnement détecté : %s, PHP %s, Core %s. Versions minimales à installer avant de réessayer : %s.": "Unable to update to Core %s. Detected environment: %s, PHP %s, Core %s. Minimum versions to install before retrying: %s.",
         "OK": "OK",
         "OK\\n": "Okay",
         "Post-installation de": "Post-installation of",
@@ -974,11 +984,13 @@
         "Suppression des fichiers inutiles...": "Deleting useless files",
         "Téléchargement du plugin (source": "Downloading the plugin (source",
         "Version Jeedom": "Jeedom Version",
+        "Version cible du Core invalide. Vérifiez la source de mise à jour.": "Invalid Core target version. Check the update source.",
         "Version du core Jeedom non supportée, installation annulée": "Jeedom core version not supported, installation canceled",
         "Version minimale requise": "Minimum version required",
         "Vous ne pouvez pas supprimer le core de Jeedom": "You cannot delete the core of Jeedom",
         "Vérification des droits sur les fichiers...": "Checking file permissions",
-        "Vérification des mises à jour, mise à jour et réinstallation désactivées sur": "Checking for disabled updates, updates and reinstalls on"
+        "Vérification des mises à jour, mise à jour et réinstallation désactivées sur": "Checking for disabled updates, updates and reinstalls on",
+        "système inconnu": "unknown system"
     },
     "core\/class\/user.class.php": {
         "Ce nom d'utilisateur existe déjà": "This username already exists",
@@ -1428,6 +1440,9 @@
         "Veuillez activer l\\'équipement avant de tester une de ses commandes": "Please activate the equipment before testing any of its commands",
         "Veuillez d\\'abord sélectionner un": "Please first select a",
         "copie": "copy"
+    },
+    "core\/js\/private.class.js": {
+        "Restauration en cours": "Restoration in progress"
     },
     "core\/js\/scenario.class.js": {
         "Annuler": "Cancel",
@@ -2264,6 +2279,7 @@
         "Sauvegarde rapatrier avec succès": "Backup successfully retrieve",
         "Sauvegarde réussie": "Successfully saved",
         "Sauvegarde supprimée avec succès": "Backup successfully deleted",
+        "Suivi indisponible. Vérifiez le journal de restauration avant de relancer.": "Tracking is unavailable. Check the Restoration log before retrying.",
         "Une fois lancée cette opération ne peut être annulée.": "Once launched, this operation cannot be canceled",
         "avec la sauvegarde": "with backup",
         "sur le cloud ? Une fois lancée cette opération ne peut être annulée": "on the cloud? Once launched, this operation cannot be canceled",
@@ -2679,6 +2695,7 @@
         "L\\'opération a échoué. Veuillez aller sur l\\'onglet Information et consulter la log pour plus de détails.": "The operation failed. Please go to the Information tab and check the log for more details.",
         "La mise à jour semble être bloquée (pas de changement depuis 10min. Vérifiez le log)": "The update seems to be blocked (no change for 10min. Check the log)",
         "Mettre à jour": "Update",
+        "Mise à jour des plugins": "Plugin Updates",
         "Mise(s) à jour terminée(s) avec succès.": "Update completed successfully",
         "Ne pas mettre à jour ce plugin": "Do not update this plugin",
         "Options de mise à jour": "Update Options",
@@ -5366,7 +5383,6 @@
         "Il est conseillé de procéder à une nouvelle installation en Debian": "It is recommended to perform a fresh installation in Debian",
         "Informations": "Information",
         "Log :": "Log:",
-        "Mettre d'abord le script d'update à jour": "First, update the update script",
         "Mettre à jour": "Update",
         "Mettre à jour le Core": "Update the core",
         "Mettre à jour les plugins": "Update plugins",
@@ -5375,7 +5391,6 @@
         "Même sans mise à jour signalée, le Core sera mis à jour": "Even if no update is announced, the Core will be updated",
         "Nom": "Name",
         "Options": "Options",
-        "Pré-update": "Pre-update",
         "Réaliser une sauvegarde avant de démarrer la mise à jour": "Back up your data before starting the update",
         "Sauvegarder": "Save",
         "Sauvegarder avant": "Save before",

@@ -449,6 +449,10 @@
         "min": "mín.",
         "n\\'a pas envoyé de message depuis plus de": "no ha enviado un mensaje por más de"
     },
+    "core\/class\/fileLock.class.php": {
+        "Impossible de verrouiller les opérations de maintenance.": "No es posible bloquear las operaciones de mantenimiento.",
+        "Une sauvegarde, une restauration, une installation ou une mise à jour est déjà en cours.": "Ya se está realizando una copia de seguridad, una restauración, una instalación o una actualización."
+    },
     "core\/class\/frp.class.php": {
         "Adresse de relais FRP invalide": "Dirección de relé FRP no válida",
         "Architecture FRP non prise en charge": "Arquitectura FRP no compatible",
@@ -586,6 +590,7 @@
         "Espace temporaire disponible": "Espacio temporal disponible",
         "Espace temporaire faible, désactiver les plugins un à un pour identifier le responsable si le problème persiste après redémarrage": "Si el espacio temporal es escaso, desactiva los complementos uno a uno para identificar cuál es el causante si el problema persiste tras reiniciar el sistema.",
         "Impossible d\\'écrire": "Incapaz de escribir",
+        "Impossible de lancer l’opération de maintenance.": "No se puede iniciar la operación de mantenimiento.",
         "Impossible de trouver le fichier :": "No se puede encontrar el archivo:",
         "Journal du noyau inaccessible, vérification impossible": "No se puede acceder al registro del núcleo, no es posible realizar la comprobación",
         "Le moteur de scénarios est actif": "El motor de escenarios está activo",
@@ -958,14 +963,19 @@
         "Echec lors du téléchargement du plugin (taille inférieure à 100 octets), veuillez réessayer plus tard. Cela peut être dû à une absence de connexion au market (effectuez un test de connexion depuis la configuration générale), lié à un manque d'espace disque, une version minimale requise ou un souci sur le plugin ou son achat, etc...": "No se pudo descargar el complemento (tamaño inferior a 100 bytes). Vuelva a intentarlo más tarde. Esto puede deberse a una falta de conexión al mercado (realizar una prueba de conexión desde la configuración general), vinculado a una falta de espacio en disco, a una versión mínima requerida o a un problema con el plugin o su compra, etc…",
         "Erreur lors de la récuperation de la derniere version de Jeedom, url :": "Error al recuperar la última versión de Jeedom, url:",
         "Extension du fichier non valide (autorisé .zip) :": "Extensión de archivo no válida (.zip autorizado):",
+        "Fichier requirements.json absent. Vérifiez la source de mise à jour du Core.": "Falta el archivo requirements.json. Comprueba la fuente de actualización del Core.",
+        "Fichier requirements.json invalide. Vérifiez la source de mise à jour du Core.": "El archivo requirements.json no es válido. Comprueba la fuente de actualización del Core.",
         "Impossible d'installer le plugin. Le nom du plugin est différent de l'ID ou le plugin n'est pas correctement formé. Veuillez contacter l'auteur": "No se puede instalar el complemento. El nombre del complemento es diferente del ID o el complemento no está formado correctamente. Por favor contacte al autor",
         "Impossible d'installer le plugin. Les fichiers n'ont pas pu être décompressés": "No se puede instalar el complemento. Los archivos no se pudieron descomprimir",
         "Impossible de créer le dossier": "No se puede crear la carpeta",
         "Impossible de créer le dossier  :": "No se puede crear la carpeta:",
         "Impossible de décompresser l'archive zip": "No se puede descomprimir el archivo zip",
+        "Impossible de lire la version cible du Core. Vérifiez la source et relancez la recherche des mises à jour.": "No se puede leer la versión de destino del Core. Comprueba la fuente y vuelve a buscar actualizaciones.",
+        "Impossible de télécharger requirements.json. Vérifiez la connexion et relancez la recherche des mises à jour.": "No se puede descargar el archivo requirements.json. Comprueba la conexión y vuelve a buscar actualizaciones.",
         "L'identifiant du plugin ne peut pas être vide": "El identificador del complemento no puede estar vacío",
         "La branche ou le tag du core est introuvable. Choisissez une version valide dans Réglages → Système → Configuration → Mises à jour\/Market.": "No se ha encontrado la rama o la etiqueta del núcleo. Elige una versión válida en Ajustes → Sistema → Configuración → Actualizaciones\/Market.",
         "La source \"%s\" est introuvable ou inactive.": "No se ha encontrado la fuente «%s» o está inactiva.",
+        "Mise à jour vers le Core %s impossible. Environnement détecté : %s, PHP %s, Core %s. Versions minimales à installer avant de réessayer : %s.": "No se ha podido actualizar al núcleo %s. Entorno detectado: %s, PHP %s, núcleo %s. Versiones mínimas que hay que instalar antes de volver a intentarlo: %s.",
         "OK": "Bueno",
         "OK\\n": "Aceptar\\n",
         "Post-installation de": "Post instalación",
@@ -974,11 +984,13 @@
         "Suppression des fichiers inutiles...": "Eliminando archivos innecesarios",
         "Téléchargement du plugin (source": "Descargando el complemento (fuente",
         "Version Jeedom": "Versión Jeedom",
+        "Version cible du Core invalide. Vérifiez la source de mise à jour.": "Versión de destino del Core no válida. Comprueba la fuente de la actualización.",
         "Version du core Jeedom non supportée, installation annulée": "La versión principal de Jeedom no es compatible, la instalación se canceló",
         "Version minimale requise": "Versión mínima requerida",
         "Vous ne pouvez pas supprimer le core de Jeedom": "No puedes eliminar el núcleo de Jeedom",
         "Vérification des droits sur les fichiers...": "Comprobando los permisos del archivo",
-        "Vérification des mises à jour, mise à jour et réinstallation désactivées sur": "Compruebe si hay actualizaciones, actualícelas y vuelva a instalarlas desactivadas en"
+        "Vérification des mises à jour, mise à jour et réinstallation désactivées sur": "Compruebe si hay actualizaciones, actualícelas y vuelva a instalarlas desactivadas en",
+        "système inconnu": "sistema desconocido"
     },
     "core\/class\/user.class.php": {
         "Ce nom d'utilisateur existe déjà": "Este nombre de usuario ya existe",
@@ -1428,6 +1440,9 @@
         "Veuillez activer l\\'équipement avant de tester une de ses commandes": "Por favor, active el dispositivo antes de probar uno de sus comandos",
         "Veuillez d\\'abord sélectionner un": "Primero seleccione un",
         "copie": "Copiar"
+    },
+    "core\/js\/private.class.js": {
+        "Restauration en cours": "Restablecimiento en curso"
     },
     "core\/js\/scenario.class.js": {
         "Annuler": "Cancelar",
@@ -2264,6 +2279,7 @@
         "Sauvegarde rapatrier avec succès": "Copia de seguridad recuperada con éxito",
         "Sauvegarde réussie": "Copia de seguridad realizada con éxito",
         "Sauvegarde supprimée avec succès": "Copia de seguridad eliminada correctamente",
+        "Suivi indisponible. Vérifiez le journal de restauration avant de relancer.": "Seguimiento no disponible. Comprueba el registro de restauración antes de volver a iniciarlo.",
         "Une fois lancée cette opération ne peut être annulée.": "Una vez iniciada, esta operación no se puede cancelar",
         "avec la sauvegarde": "con respaldo",
         "sur le cloud ? Une fois lancée cette opération ne peut être annulée": "en la nube? Una vez iniciada, esta operación no se puede cancelar",
@@ -2679,6 +2695,7 @@
         "L\\'opération a échoué. Veuillez aller sur l\\'onglet Information et consulter la log pour plus de détails.": "La operación ha fallado. Ve a la pestaña «Información» y consulta el registro para obtener más detalles.",
         "La mise à jour semble être bloquée (pas de changement depuis 10min. Vérifiez le log)": "La actualización parece estar bloqueada (sin cambios durante 10 minutos. Verifique el registro)",
         "Mettre à jour": "Actualizar",
+        "Mise à jour des plugins": "Actualización de los complementos",
         "Mise(s) à jour terminée(s) avec succès.": "Actualización (es) completada con éxito",
         "Ne pas mettre à jour ce plugin": "No actualices este complemento",
         "Options de mise à jour": "Opciones de actualización",
@@ -5366,7 +5383,6 @@
         "Il est conseillé de procéder à une nouvelle installation en Debian": "Se recomienda realizar una nueva instalación en Debian",
         "Informations": "Información",
         "Log :": "Registro:",
-        "Mettre d'abord le script d'update à jour": "Actualiza primero el script de actualización",
         "Mettre à jour": "Actualizar",
         "Mettre à jour le Core": "Actualizar el core",
         "Mettre à jour les plugins": "Actualizar los plugins",
@@ -5375,7 +5391,6 @@
         "Même sans mise à jour signalée, le Core sera mis à jour": "Aunque no se haya anunciado ninguna actualización, el Core se actualizará",
         "Nom": "Nombre",
         "Options": "Opciones",
-        "Pré-update": "Pre-actualización",
         "Réaliser une sauvegarde avant de démarrer la mise à jour": "Haz una copia de seguridad antes de iniciar la actualización",
         "Sauvegarder": "Para salvaguardar",
         "Sauvegarder avant": "Guardar antes",
