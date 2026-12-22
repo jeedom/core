@@ -15,6 +15,20 @@
 * You should have received a copy of the GNU General Public License
 * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
 */
+// Les premières traductions lisent déjà la table config, avant l'enregistrement de l'autoloader.
+if (PHP_SAPI !== 'cli' && substr($_SERVER['SCRIPT_FILENAME'] ?? '', -9) === '.ajax.php') {
+	require_once __DIR__ . '/../class/fileLock.class.php';
+	if (fileLock::isLocked('restore')) {
+		require_once __DIR__ . '/../class/ajax.class.php';
+		http_response_code(503);
+		header('Content-Type: application/json');
+		header('Cache-Control: no-store');
+		header('Retry-After: 5');
+		header('X-Jeedom-Restore: 1');
+		ajax::error('Restauration en cours', 503);
+	}
+}
+
 date_default_timezone_set('Europe/Brussels');
 require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../config/common.config.php';

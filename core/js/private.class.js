@@ -51,6 +51,9 @@ jeedom.private = {
  * Convert ajax return into object
  */
 jeedom.private.handleAjaxErrorAPI = function(_request, _status, _error) {
+  if (_request.status === 503 && (_request.headers?.has('X-Jeedom-Restore') || _request.getResponseHeader?.('X-Jeedom-Restore'))) {
+    return { type: 'AJAX', code: 503, message: '{{Restauration en cours}}' };
+  }
   if (_request.status && _request.status != '0') {
     if (_request.responseText) {
       return {
