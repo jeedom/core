@@ -28,7 +28,7 @@ set_time_limit(1800);
 echo "[START UPDATE]\n";
 $starttime = strtotime('now');
 
-$update = false;
+$stopped = false;
 $backup_ok = false;
 $update_begin = false;
 try {
@@ -187,6 +187,7 @@ try {
 					echo '***ERROR*** ' . $e->getMessage() . "\n";
 				}
 				jeedom::stop();
+				$stopped = true;
 				echo "[PROGRESS][45]\n";
 
 				echo "Remove vendor folder (not use anymore)...";
@@ -261,42 +262,16 @@ try {
 			}
 		} else {
 			jeedom::stop();
+			$stopped = true;
 		}
 		echo "[PROGRESS][60]\n";
 		if (init('update::reapply') != '') {
-			$updateScript = __DIR__ . '/update/' . init('update::reapply') . '.php';
-			if (file_exists($updateScript)) {
-				try {
-					echo "Update system into : " . init('update::reapply') . "\n";
-					echo exec(system::getCmdSudo() . ' php ' . $updateScript);
-					echo "OK\n";
-				} catch (Exception $e) {
-					if (init('force') != 1) {
-						throw $e;
-					} else {
-						echo '***ERROR***' . $e->getMessage();
-					}
-				}
-			}
-			$curentVersion = init('update::reapply');
+			runUpdateScript(init('update::reapply'));
 		} else {
 			echo "Upgrading from: {$curentVersion} to " . jeedom::version(true) . "\n";
 			while (version_compare(jeedom::version(), $curentVersion, '>')) {
 				$nextVersion = incrementVersion($curentVersion);
-				$updateScript = __DIR__ . '/update/' . $nextVersion . '.php';
-				if (file_exists($updateScript)) {
-					try {
-						echo "Update system into : " . $nextVersion . "...";
-						echo exec(system::getCmdSudo() . ' php ' . $updateScript);
-						echo "OK\n";
-					} catch (Exception $e) {
-						if (init('force') != 1) {
-							throw $e;
-						} else {
-							echo '***ERROR***' . $e->getMessage();
-						}
-					}
-				}
+				runUpdateScript($nextVersion);
 				$curentVersion = $nextVersion;
 				config::save('version', $curentVersion);
 			}
@@ -342,7 +317,7 @@ try {
 	config::save('version', jeedom::version());
 	echo "[PROGRESS][100]\n";
 } catch (Exception $e) {
-	if ($update) {
+	if ($stopped) {
 		if ($backup_ok && $update_begin) {
 			jeedom::restore();
 		}
@@ -373,6 +348,24 @@ try {
 echo "Update duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END UPDATE SUCCESS]\n";
 fileLock::release('update');
+
+function runUpdateScript(string $_version): void {
+	$script = __DIR__ . '/update/' . basename($_version) . '.php';
+	if (!is_file($script)) {
+		return;
+	}
+	echo "Update system into : " . $_version . "...\n";
+	passthru(system::getCmdSudo() . 'php ' . escapeshellarg($script), $status);
+	if ($status === 0) {
+		echo "OK\n";
+		return;
+	}
+	$error = "Migration $_version failed (exit code $status).";
+	if (init('force') != 1) {
+		throw new RuntimeException($error);
+	}
+	echo "***ERROR*** $error\n";
+}
 
 function incrementVersion($_version) {
 	$version = explode('.', $_version);
