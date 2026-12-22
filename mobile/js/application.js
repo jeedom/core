@@ -356,6 +356,10 @@ var user_login
 var plugins
 var defaultMobilePage = null
 
+jeedomUtils.getPlanUrl = function(_id) {
+  return 'index.php?v=d&p=plan&fromMobile=1&plan_id=' + _id
+}
+
 jeedomUtils.initApplication = function(_reinit) {
   jeedom.refreshMessageNumber()
   domUtils.ajax({
@@ -525,6 +529,7 @@ jeedomUtils.initApplication = function(_reinit) {
             }
 
             let redirect = getUrlVars('p')
+            let planUrl
             let redirections = [
               { page: 'timeline', title: '{{Timeline}}' },
               { page: 'health', title: '{{Santé}}' },
@@ -550,9 +555,8 @@ jeedomUtils.initApplication = function(_reinit) {
               jeedomUtils.loadPage('view', '{{Vue}}', getUrlVars('view_id'))
             } else if (redirect == 'dashboard' || redirect == 'equipment') {
               jeedomUtils.loadPage('equipment', '{{Dashboard}}', getUrlVars('object_id'))
-            }
-            else if (redirect == 'plan') {
-              window.location.href = 'index.php?v=d&p=plan&fullscreen=1&plan_id=' + getUrlVars('plan_id')
+            } else if (redirect == 'plan') {
+              planUrl = jeedomUtils.getPlanUrl(getUrlVars('plan_id')) + '&fullscreen=1'
             } else if (isset(jeeFrontEnd.userProfils) && jeeFrontEnd.userProfils != null && isset(jeeFrontEnd.userProfils.homePageMobile) && jeeFrontEnd.userProfils.homePageMobile != 'home') {
               let res = jeeFrontEnd.userProfils.homePageMobile.split("::")
               if (res[0] == 'core') {
@@ -564,7 +568,7 @@ jeedomUtils.initApplication = function(_reinit) {
                     jeedomUtils.loadPage(defaultMobilePage)
                     break
                   case 'plan':
-                    window.location.href = 'index.php?v=d&p=plan&plan_id=' + jeeFrontEnd.userProfils.defaultMobilePlan
+                    planUrl = jeedomUtils.getPlanUrl(jeeFrontEnd.userProfils.defaultMobilePlan)
                     break
                   case 'view':
                     jeedomUtils.loadPage(defaultMobilePage)
@@ -595,6 +599,16 @@ jeedomUtils.initApplication = function(_reinit) {
               } else {
                 jeedomUtils.loadPage('home', '{{Accueil}}')
               }
+            }
+
+            if (planUrl) {
+              // Back must open the mobile home instead of redirecting to the design again.
+              window.history.replaceState(null, '', 'index.php?v=m&p=home' + (getUrlVars('app_mode') == 1 ? '&app_mode=1' : ''))
+              window.addEventListener('pageshow', function(event) {
+                if (event.persisted) window.location.reload()
+              })
+              window.location.href = planUrl
+              return
             }
 
             if (APP_MODE) {

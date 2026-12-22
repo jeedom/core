@@ -102,7 +102,7 @@ function initHome() {
           if (isset(planHeader[i].configuration) && isset(planHeader[i].configuration.icon)) {
             icon = planHeader[i].configuration.icon
           }
-          li += '<a class="ui-bottom-sheet-link ui-btn ui-btn-inline waves-effect waves-button" href="index.php?v=d&p=plan&plan_id=' + planHeader[i].id + '" data-ajax="false">' +icon+' '+ planHeader[i].name + '</a>'
+          li += '<a class="ui-bottom-sheet-link ui-btn ui-btn-inline waves-effect waves-button" href="' + jeedomUtils.getPlanUrl(planHeader[i].id) + '" data-ajax="false">' +icon+' '+ planHeader[i].name + '</a>'
         }
         $('#bottompanel_planList').empty().append('<span class="ui-bottom-sheet-link ui-bottom-sheet-sep">&#160&#160&#160 <i class="fas fa-paint-brush"></i> {{Designs}} <i class="fas fa-sort-down"></i></span>')
         $('#bottompanel_planList').append(li)

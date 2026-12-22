@@ -213,9 +213,6 @@ if (!jeeFrontEnd.plan) {
           if (jeedomUtils.userDevice.type != 'desktop') {
             document.querySelector('meta[name="viewport"]').setAttribute("content", 'width=' + jeeFrontEnd.plan.planContainer.offsetWidth + 'px, height=' + jeeFrontEnd.plan.planContainer.offsetHeight + 'px')
             jeeP.fullScreen(true)
-            window.registerEvent('popstate', function(event) {
-              window.location.href = 'index.php?v=m'
-            })
           }
 
           //display design components:
@@ -1528,13 +1525,13 @@ document.body.addEventListener('jeeObject::summary::update', function(_event) {
   }
 })
 
-//back to mobile home with three fingers on mobile:
-if (user_isAdmin == 1 && jeedomUtils.userDevice.type != 'desktop') {
+// Return to the mobile home only for designs opened from the mobile UI.
+if (user_isAdmin == 1 && jeedomUtils.userDevice.type != 'desktop' && getUrlVars('fromMobile') == 1) {
   document.body.registerEvent('touchstart', function(event) {
     if (event.touches.length == 3) {
       event.preventDefault()
       event.stopPropagation()
-      window.location.href = 'index.php?v=m'
+      window.location.href = 'index.php?v=m&p=home'
     }
   })
 }
