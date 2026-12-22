@@ -443,8 +443,8 @@ class network {
 		}
 	}
 
-	public static function dns_start($manual = true) {
-		return self::dns_synchronize(function () use ($manual) {
+	public static function dns_start($manual = true, $newMode = null) {
+		return self::dns_synchronize(function () use ($manual, $newMode) {
 			if (config::byKey('market::allowDNS') != 1 || config::byKey('dns::token') == '') {
 				self::dns_openvpn_stop();
 				frp::stop();
@@ -462,7 +462,8 @@ class network {
 					throw new Exception($error);
 				}
 				self::dns_openvpn_stop();
-				frp::start($manual);
+				// Only the mode change hook supplies a new mode. Ordinary starts resume the session.
+				frp::start($manual, $newMode === $mode);
 			} elseif ($mode == 'openvpn') {
 				frp::stop();
 				self::dns_openvpn_start();
