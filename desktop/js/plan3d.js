@@ -46,20 +46,34 @@ if (!jeeFrontEnd.plan3d) {
       this.EDIT_MODE = 0
       jeeFrontEnd.plan3d.display3d(plan3dHeader_id)
     },
+    setMouseFromEvent: function(event) {
+      // Use the canvas' real position on screen: offsetLeft/offsetTop are relative to the
+      // offsetParent and ignore the page header, so clicks were shifted vertically.
+      const rect = event.target.getBoundingClientRect()
+      jeeFrontEnd.plan3d.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      jeeFrontEnd.plan3d.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+    },
+    pickObject: function() {
+      // First named object under the pointer. Unnamed objects such as the text widget sprites
+      // (a large transparent rectangle around the label) are skipped, so they don't hide the
+      // objects behind them.
+      jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
+      const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
+      const hit = intersects.find(intersect => intersect.object.name != '')
+      return hit ? hit.object : null
+    },
     handleClick3d: function(event) {
       if (event.target.tagName != 'CANVAS') {
         return
       }
       document.getElementById('md_plan3dWidget').empty()
        if (jeeFrontEnd.plan3d.EDIT_MODE == 0) {
-        jeeFrontEnd.plan3d.mouse.x = ((event.clientX - document.getElementById('div_display3d').offsetLeft) / jeeFrontEnd.plan3d.SCREEN_WIDTH) * 2 - 1
-        jeeFrontEnd.plan3d.mouse.y = -((event.clientY - document.getElementById('div_display3d').offsetTop) / jeeFrontEnd.plan3d.SCREEN_HEIGHT) * 2 + 1
-        jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
-        const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
-        if (intersects.length > 0) {
+        jeeFrontEnd.plan3d.setMouseFromEvent(event)
+        const object = jeeFrontEnd.plan3d.pickObject()
+        if (object) {
           jeedom.plan3d.byName({
             global: false,
-            name: intersects[0].object.name,
+            name: object.name,
             plan3dHeader_id: plan3dHeader_id,
             error: function(request, status, error) {
               jeedomUtils.showAlert({
@@ -168,6 +182,8 @@ if (!jeeFrontEnd.plan3d) {
           jeeFrontEnd.plan3d.renderer  = new THREE.WebGLRenderer({
             antialias: true
           })
+          // Render at the screen's real pixel density, otherwise the scene is blurry on HiDPI/mobile screens
+          jeeFrontEnd.plan3d.renderer.setPixelRatio(window.devicePixelRatio || 1)
           jeeFrontEnd.plan3d.renderer.setSize(jeeFrontEnd.plan3d.SCREEN_WIDTH, jeeFrontEnd.plan3d.SCREEN_HEIGHT)
           jeeFrontEnd.plan3d.container.appendChild(jeeFrontEnd.plan3d.renderer.domElement)
           if (data.configuration.mtlfile && data.configuration.mtlfile != '') {
@@ -345,21 +361,20 @@ window.registerEvent('dblclick', function(event) {
   if (!jeeFrontEnd.plan3d.EDIT_MODE || event.target.tagName != 'CANVAS') {
     return
   }
-  jeeFrontEnd.plan3d.mouse.x = ((event.clientX - document.getElementById('div_display3d').offsetLeft) / jeeFrontEnd.plan3d.SCREEN_WIDTH) * 2 - 1
-  jeeFrontEnd.plan3d.mouse.y = -((event.clientY - document.getElementById('div_display3d').offsetTop) / jeeFrontEnd.plan3d.SCREEN_HEIGHT) * 2 + 1
-  jeeFrontEnd.plan3d.raycaster.setFromCamera(jeeFrontEnd.plan3d.mouse, jeeFrontEnd.plan3d.camera)
-  const intersects = jeeFrontEnd.plan3d.raycaster.intersectObjects(jeeFrontEnd.plan3d.scene.children, true)
-  if (intersects.length > 0 && intersects[0].object.name != '') {
+  jeeFrontEnd.plan3d.setMouseFromEvent(event)
+  const object = jeeFrontEnd.plan3d.pickObject()
+  if (object) {
     jeeDialog.dialog({
       id: 'jee_modal',
       title: "{{Configuration de l\'objet}}",
-      contentUrl: 'index.php?v=d&modal=plan3d.configure&plan3dHeader_id=' + plan3dHeader_id + '&name=' + intersects[0].object.name
+      contentUrl: 'index.php?v=d&modal=plan3d.configure&plan3dHeader_id=' + plan3dHeader_id + '&name=' + object.name
     })
   }
 }, false)
 
+// No 'touchend' listener: browsers fire a click after a tap (with coordinates), and
+// touchend also fires at the end of an orbit drag, which would open a widget.
 window.registerEvent('click', jeeFrontEnd.plan3d.handleClick3d, false)
-window.registerEvent('touchend', jeeFrontEnd.plan3d.handleClick3d, false)
 
 /***************************************JEEDOM 3D OBJECT***************************/
 
@@ -548,8 +563,12 @@ jeedom3d.text.makeTextSprite = function(message, parameters) {
   const totalLine = texts.length
   const textWidth = jeedom3d.text.getMaxWidth(context, texts)
   const size = Math.max(300, textWidth + 2 * borderThickness)
-  canvas.width = size
-  canvas.height = size
+  // Draw at a higher resolution in a power-of-two canvas: WebGL would otherwise downscale
+  // the texture to 256 px, which makes the text blurry
+  const resolution = 1024
+  canvas.width = resolution
+  canvas.height = resolution
+  context.scale(resolution / size, resolution / size)
   context.font = "Bold " + fontsize + "px " + fontface
   context.fillStyle = "rgba(" + backgroundColor.r + "," + backgroundColor.g + "," + backgroundColor.b + "," + backgroundColor.a + ")"
   context.strokeStyle = "rgba(" + borderColor.r + "," + borderColor.g + "," + borderColor.b + "," + borderColor.a + ")"
