@@ -304,7 +304,7 @@ La lista de direcciones IP bloqueadas se encuentra al final de esta página. En 
 
 - **Fuente de actualización**: Elige la fuente de actualización del núcleo de Jeedom.
 - **Versión del núcleo**: Versión del núcleo que hay que descargar.
-- **Comprobar automáticamente si hay actualizaciones**: Indica si se debe buscar automáticamente si hay nuevas actualizaciones (atención: para evitar sobrecargar el Market, la hora de comprobación puede variar).
+- La opción **Comprobación automática de actualizaciones** permite buscar nuevas versiones del Core y de los complementos. La hora de la comprobación puede variar para distribuir las solicitudes en el Market. A continuación, puedes elegir las actualizaciones que deseas instalar en el **Centro de actualizaciones**.
 
 ### Los repositorios
 
@@ -327,9 +327,10 @@ Repositorio utilizado para conectar Jeedom con GitHub.
 
 Repositorio utilizado para conectar Jeedom con el Market; se recomienda encarecidamente utilizar este repositorio. Atención: cualquier solicitud de asistencia técnica podrá ser rechazada si utilizas un repositorio distinto a este.
 
-- **Dirección**: Dirección del Market. (https://market.jeedom.com).
-- **Nombre de usuario**: Tu nombre de usuario en el Market.
-- **Contraseña**: Tu contraseña de Market.
+Tras actualizar de Jeedom 4.6 a 4.7, haz clic en **Conectarse al Market** e introduce tus datos de acceso al Market. Comprueba que el estado cambie a **Conectado** y que la cuenta que se muestra sea la correcta.
+
+La contraseña de tus copias de seguridad en la nube es diferente a la de tu cuenta de Market.
+
 - **[Copia de seguridad en la nube] Nombre**: Nombre de tu copia de seguridad en la nube (atención: debe ser único para cada Jeedom, ya que, de lo contrario, podrían sobrescribirse entre sí).
 - **[Copia de seguridad en la nube] Contraseña**: Contraseña de la copia de seguridad en la nube. IMPORTANTE: no debes perderla bajo ningún concepto, ya que no hay forma de recuperarla. Sin ella, no podrás restaurar tu Jeedom.
 - **[Copia de seguridad en la nube] Frecuencia de la copia de seguridad completa**: Frecuencia de la copia de seguridad completa en la nube. Una copia de seguridad completa tarda más en realizarse que una incremental (que solo envía los cambios). Se recomienda realizar una al mes.
@@ -414,6 +415,14 @@ Para cada clave API de un plugin, puedes restringirles el acceso a los métodos 
 >
 > Esta pestaña está reservada para expertos.
 > Si modificas Jeedom con alguna de estas dos soluciones, el servicio de asistencia podría negarse a ayudarte.
+
+### Actualizaciones de seguridad de Debian
+
+En Jeedom 4.7, haz clic en **Activar** para que Debian instale automáticamente sus parches de seguridad. Esta opción requiere que Debian utilice systemd y sudo. No está disponible en los contenedores Docker y LXC, aunque la página «Estado» indique **DIY**.
+
+La primera visita suele tener lugar en las 24 horas siguientes a la activación. Hasta entonces, puede aparecer el mensaje **No hay visitas registradas**. El botón **Actualizar** vuelve a leer el estado y la fecha de la última visita sin iniciar ninguna instalación.
+
+Si Jeedom indica que es necesario reiniciar el router, reinicia el dispositivo. No basta con reiniciar solo Jeedom. Aunque Debian ya gestionara las actualizaciones automáticas, Jeedom conserva la configuración existente, que puede incluir otros repositorios.
 
 ### Comprobaciones del sistema
 

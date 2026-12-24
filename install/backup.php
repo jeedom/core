@@ -20,9 +20,14 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
+require_once dirname(__DIR__) . '/core/class/backupOperation.class.php';
+require_once dirname(__DIR__) . '/core/class/fileLock.class.php';
+
+fileLock::takeOrFail('backup');
+$backupDump = null;
 
 echo "[START BACKUP]\n";
-$starttime = strtotime('now');
+$backupStart = hrtime(true);
 
 try {
 	require_once __DIR__ . '/../core/php/core.inc.php';
@@ -77,48 +82,38 @@ try {
 		}
 	}
 
-
-	if (isset($CONFIG['db']['unix_socket'])) {
-		$str_db_connexion = "--socket=" . $CONFIG['db']['unix_socket'] . " --user=" . $CONFIG['db']['username'] . " --password='" . $CONFIG['db']['password'] . "' " . $CONFIG['db']['dbname'];
-	} else {
-		if ($CONFIG['db']['host'] == 'localhost' && $CONFIG['db']['port'] == 3306) {
-			$str_db_connexion = "--user=" . $CONFIG['db']['username'] . " --password='" . $CONFIG['db']['password'] . "' " . $CONFIG['db']['dbname'];
-		} else {
-			$str_db_connexion = "--host=" . $CONFIG['db']['host'] . " --port=" . $CONFIG['db']['port'] . " --user=" . $CONFIG['db']['username'] . " --password='" . $CONFIG['db']['password'] . "' " . $CONFIG['db']['dbname'];
+	$str_db_connexion = backupOperation::getMysqlClientOptions($CONFIG['db']);
+	$check_command = null;
+	foreach (['mariadb-check', 'mariadbcheck', 'mysqlcheck'] as $client) {
+		if (system::checkHasExec($client)) {
+			$check_command = $client;
+			break;
 		}
 	}
-	$tables = DB::Prepare("SHOW TABLES", array(), DB::FETCH_TYPE_ALL);
-	foreach ($tables as $table) {
-		$table = array_values($table)[0];
-		if ($table == 'event') {
-			continue;
+	if ($check_command !== null) {
+		$tables = DB::Prepare('SHOW TABLES', [], DB::FETCH_TYPE_ALL, PDO::FETCH_COLUMN);
+		foreach ($tables as $table) {
+			if ($table === 'event') {
+				continue;
+			}
+			echo "Checking table " . $table . "...";
+			// Even with exit code 0, --silent can report a problem on either output stream.
+			$output = [];
+			exec($check_command . ' ' . $str_db_connexion . ' --auto-repair --silent --tables ' . escapeshellarg($table) . ' 2>&1', $output, $rc);
+			echo $rc === 0 && !$output ? "OK\n" : "WARNING: $check_command (exit code $rc) " . implode("\n", $output) . "\n";
 		}
-		echo "Checking  table " . $table . "...";
-		$check_command = 'mariadbcheck';
-		if (!file_exists('/usr/bin/mariadbcheck')) {
-			$check_command = 'mysqlcheck';
-		}
-		system($check_command . ' ' . $str_db_connexion . ' --auto-repair --silent --tables ' . $table);
-		echo "OK" . "\n";
+	} else {
+		echo "WARNING: skipping table checks, no MariaDB or MySQL check utility available.\n";
 	}
 
 	echo 'Backing up database...';
-	if (file_exists($jeedom_dir . "/DB_backup.sql")) {
-		unlink($jeedom_dir . "/DB_backup.sql");
-		if (file_exists($jeedom_dir . "/DB_backup.sql")) {
-			system("sudo rm " . $jeedom_dir . "/DB_backup.sql");
-		}
-	}
-	if (file_exists($jeedom_dir . "/DB_backup.sql")) {
-		throw new Exception('can\'t delete database backup. Check rights');
-	}
-	system("mysqldump " . $str_db_connexion . "  > " . $jeedom_dir . "/DB_backup.sql", $rc);
-
+	$backupDump = backupOperation::prepareDump();
+	system('mysqldump ' . $str_db_connexion . ' > ' . escapeshellarg($backupDump), $rc);
 	if ($rc != 0) {
 		throw new Exception('Backing up database failed. Check mysqldump installation. Code: ' . $rc);
 	}
-	if (filemtime($jeedom_dir . "/DB_backup.sql") < (strtotime('now') - 1200)) {
-		throw new Exception('Backing up database failed. Backup file too old, check rights.');
+	if (!filesize($backupDump) || filemtime($backupDump) < (strtotime('now') - 1200)) {
+		throw new Exception('Backing up database failed. Backup file empty or too old, check rights.');
 	}
 	echo "OK" . "\n";
 
@@ -181,10 +176,16 @@ try {
 
 	$exclude = '';
 	foreach ($excludes as $folder) {
-		$exclude .= ' --exclude="' . $folder . '"';
+		$exclude .= ' --exclude=' . escapeshellarg($folder);
 	}
 	$backup_fullname = "{$backup_dir}/{$backup_name}";
-	system('cd ' . $jeedom_dir . ';tar cfz "' . $backup_fullname . '" ' . $exclude . ' . > /dev/null');
+	system('cd ' . escapeshellarg($jeedom_dir) . ' && tar cfz ' . escapeshellarg($backup_fullname) . $exclude . ' . > /dev/null', $rc);
+	// GNU tar returns 1 for files changed during the backup and 2 for a fatal error.
+	if ($rc > 1) {
+		// A truncated archive would be listed and picked as the latest backup.
+		@unlink($backup_fullname);
+		throw new RuntimeException('Unable to create the backup (exit code ' . $rc . ').');
+	}
 	echo "OK" . "\n";
 
 	if (!file_exists($backup_fullname)) {
@@ -192,7 +193,7 @@ try {
 	}
 
 	echo 'Cleaning old backup...';
-	shell_exec('find "' . $backup_dir . '" -name "*.gz" -mtime +' . config::byKey('backup::keepDays') . ' -delete');
+	shell_exec('find ' . escapeshellarg($backup_dir) . ' -name "*.gz" -mtime ' . escapeshellarg('+' . config::byKey('backup::keepDays')) . ' -delete');
 	echo "OK" . "\n";
 
 	global $NO_CLOUD_BACKUP;
@@ -270,14 +271,15 @@ try {
 	} catch (Exception $e) {
 		echo '***ERREUR*** ' . $e->getMessage();
 	}
-	echo "Backup operation duration: " . (strtotime('now') - $starttime) . "s\n";
+	echo "Backup operation duration: " . round((hrtime(true) - $backupStart) / 1e9) . "s\n";
 	echo "***************Jeedom backup end***************\n";
 	echo "[END BACKUP SUCCESS]\n";
-} catch (Exception $e) {
-	echo 'Error during backup: ' . br2nl($e->getMessage());
-	echo 'Details : ' . print_r($e->getTrace(), true);
+} catch (Throwable $e) {
+	echo 'Error during backup: ' . $e->getMessage() . "\n";
 	echo "[END BACKUP ERROR]\n";
 	throw $e;
+} finally {
+	backupOperation::finish('backup', $backupDump);
 }
 
 function updateOlderFile(array &$older, string $filePath) {

@@ -21,12 +21,14 @@ if (!jeeFrontEnd.backup) {
     init: function() {
       window.jeeP = this
     },
-    postInit: function() {
+    refreshBackupLists: function() {
       this.updateListBackup()
       for (var i in jeephp2js.repoList) {
         this.updateRepoListBackup(jeephp2js.repoList[i])
       }
-
+    },
+    postInit: function() {
+      this.refreshBackupLists()
       jeedom.config.load({
         configuration: document.getElementById('backup').getJeeValues('.configKey')[0],
         error: function(error) {
@@ -63,6 +65,48 @@ if (!jeeFrontEnd.backup) {
       })
 
     },
+    followRestore: async function(_operation, _errors = 0) {
+      const output = document.getElementById('pre_backupInfo')
+      if (!output || document.body.getAttribute('data-page') != 'backup') return
+
+      // Le suivi reste accessible pendant le remplacement des tables du Core.
+      const controller = new AbortController()
+      const timeout = setTimeout(() => controller.abort(), 10000)
+      let status
+      try {
+        const response = await fetch('restoring.php?status=' + encodeURIComponent(_operation), {
+          signal: controller.signal, cache: 'no-store'
+        })
+        if (response.ok) status = await response.json()
+      } catch (error) {
+        // Même reprise pour une coupure réseau, un délai dépassé ou une réponse invalide.
+      } finally {
+        clearTimeout(timeout)
+      }
+      if (!output.isConnected) return
+      if (status?.log) {
+        const atEnd = output.scrollHeight - output.scrollTop <= output.clientHeight + 10
+        output.textContent = status.log
+        if (atEnd) output.scrollTop = output.scrollHeight
+      }
+      if (status?.state == 'running' || (!status && _errors < 2)) {
+        setTimeout(() => this.followRestore(_operation, status ? 0 : _errors + 1), 1000)
+        return
+      }
+      document.querySelector('#bt_restoreJeedom .fa-sync')?.unseen()
+      if (status?.state == 'success') {
+        jeedomUtils.showAlert({ message: '{{L\'opération est réussie}}', level: 'success' })
+        jeedom.user.refresh()
+        this.refreshBackupLists()
+      } else if (status?.state == 'failed') {
+        jeedomUtils.showAlert({ message: '{{L\'opération a échoué}}', level: 'danger' })
+      } else {
+        jeedomUtils.showAlert({
+          message: '{{Suivi indisponible. Vérifiez le journal de restauration avant de relancer.}}',
+          level: 'warning'
+        })
+      }
+    },
     getJeedomLog: function(_autoUpdate, _log) {
       if (document.body.getAttribute('data-page') != 'backup') {
         setTimeout(function() {
@@ -70,57 +114,32 @@ if (!jeeFrontEnd.backup) {
         }, 1000)
         return
       }
+      const retry = () => setTimeout(() => this.getJeedomLog(_autoUpdate, _log), 1000)
       domUtils.ajax({
         type: 'POST',
         url: 'core/ajax/log.ajax.php',
-        data: {
-          // Warning get is slow, prefer getDelta in ajax or use jeedom.log.autoUpdateDelta js class
-          action: 'get',
-          log: _log,
-        },
+        data: { action: 'get', log: _log },
         dataType: 'json',
         global: false,
-        error: function(request, status, error) {
-          setTimeout(function() {
-            jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
-          }, 1000)
-        },
+        error: retry,
         success: function(data) {
           if (data.state != 'ok') {
-            setTimeout(function() {
-              jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
-            }, 1000)
+            retry()
             return
           }
-          var log = ''
-          if (Array.isArray(data.result)) {
-            for (var i in data.result.reverse()) {
-              log += data.result[i] + "\n"
-              if (data.result[i].indexOf('[END ' + _log.toUpperCase() + ' SUCCESS]') != -1) {
-                jeedomUtils.showAlert({
-                  message: '{{L\'opération est réussie}}',
-                  level: 'success'
-                })
-                if (_log == 'restore') {
-                  jeedom.user.refresh()
-                }
-                document.querySelector('.bt_restoreRepoBackup .fa-sync').unseen()
-                _autoUpdate = 0
-              }
-              if (data.result[i].indexOf('[END ' + _log.toUpperCase() + ' ERROR]') != -1) {
-                jeedomUtils.showAlert({
-                  message: '{{L\'opération a échoué}}',
-                  level: 'danger'
-                })
-                if (_log == 'restore') {
-                  jeedom.user.refresh()
-                }
-                document.querySelector('.bt_restoreRepoBackup .fa-sync').unseen()
-                _autoUpdate = 0
-              }
-            }
+          var output = document.getElementById('pre_backupInfo')
+          if (!output) return
+          var lines = Array.isArray(data.result) ? data.result : []
+          output.textContent = lines.reverse().join('\n')
+          var failed = lines.includes('[END ' + _log.toUpperCase() + ' ERROR]')
+          if (failed || lines.includes('[END ' + _log.toUpperCase() + ' SUCCESS]')) {
+            jeedomUtils.showAlert({
+              message: failed ? '{{L\'opération a échoué}}' : '{{L\'opération est réussie}}',
+              level: failed ? 'danger' : 'success'
+            })
+            document.querySelector('.bt_restoreRepoBackup .fa-sync')?.unseen()
+            _autoUpdate = 0
           }
-          document.getElementById('pre_backupInfo').innerHTML = log
           if (init(_autoUpdate, 0) == 1) {
             setTimeout(function() {
               jeeFrontEnd.backup.getJeedomLog(_autoUpdate, _log)
@@ -128,10 +147,7 @@ if (!jeeFrontEnd.backup) {
           } else {
             document.querySelector('#bt_' + _log + 'Jeedom .fa-sync')?.unseen()
             document.querySelectorAll('.bt_' + _log + 'Jeedom .fa-sync').unseen()
-            jeeFrontEnd.backup.updateListBackup()
-            for (var i in jeephp2js.repoList) {
-              jeeFrontEnd.backup.updateRepoListBackup(jeephp2js.repoList[i])
-            }
+            jeeFrontEnd.backup.refreshBackupLists()
           }
         }
       })
@@ -229,7 +245,7 @@ document.getElementById('bt_saveBackup')?.addEventListener('click', function(eve
 })
 
 document.getElementById('bt_restoreJeedom')?.addEventListener('click', function(event) {
-  var _target = event.target
+  var _target = event.currentTarget
   var msg = '{{Êtes-vous sûr de vouloir restaurer}} ' + JEEDOM_PRODUCT_NAME + ' {{avec la sauvegarde}} :<br><b>' + document.getElementById('sel_restoreBackup').value + ' </b> ?'
   msg += '<br> <span class="warning">{{IMPORTANT la restauration d\'un backup est une opération risquée et n\'est à utiliser qu\'en dernier recours}}'
   msg += '<br>{{Une fois lancée cette opération ne peut être annulée.}}</span>'
@@ -244,13 +260,17 @@ document.getElementById('bt_restoreJeedom')?.addEventListener('click', function(
         jeedom.backup.restoreLocal({
           backup: document.getElementById('sel_restoreBackup').value,
           error: function(error) {
+            _target.querySelector('.fa-sync')?.unseen()
             jeedomUtils.showAlert({
               message: error.message,
               level: 'danger'
             })
           },
-          success: function() {
-            jeeFrontEnd.backup.getJeedomLog(1, 'restore')
+          success: function(operation) {
+            const output = document.getElementById('pre_backupInfo')
+            if (!output) return
+            output.textContent = ''
+            jeeFrontEnd.backup.followRestore(operation)
           }
         })
       }
@@ -296,6 +316,7 @@ document.getElementById('div_pageContainer').addEventListener('click', function(
         _target.querySelector('.fa-sync').seen()
         jeedom.backup.backup({
           error: function(error) {
+            _target.querySelector('.fa-sync')?.unseen()
             jeedomUtils.showAlert({
               message: error.message,
               level: 'danger'

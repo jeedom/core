@@ -22,12 +22,14 @@ try {
 		die();
 	}
 
-	require_once __DIR__ . "/core/php/core.inc.php";
+	require_once __DIR__ . '/core/class/fileLock.class.php';
 
-	if ((!isset($_GET['ajax']) || $_GET['ajax'] != 1) && count(system::ps('install/restore.php', 'sudo')) > 0) {
+	if ((!isset($_GET['ajax']) || $_GET['ajax'] != 1) && fileLock::isLocked('restore')) {
 		require_once __DIR__ . '/restoring.php';
 		die();
 	}
+
+	require_once __DIR__ . '/core/php/core.inc.php';
 
 	//dunno desktop or mobile:
 	if (!isset($_GET['v'])) {

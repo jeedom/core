@@ -5,6 +5,12 @@ Ein wichtiger Bestandteil einer Software ist die Protokollierung, die das eigent
 
 ![Geschichte](../images/history.gif)
 
+### Grafiken der Plugins unter Jeedom 4.7
+
+Jeedom 4.7 verwendet Highcharts Stock 12. Wenn die Datumsangaben schwer lesbar sind oder ein 3D-Diagramm in einem Plugin nicht mehr angezeigt wird, vergleichen Sie die Darstellung desselben Befehls unter **Analyse → Verlauf**. Wenn nur das Plugin betroffen ist, überprüfen Sie, ob Updates verfügbar sind.
+
+Für Plugin-Entwickler stellt der Core nun keine `3rdparty/highstock/highcharts-3d.js`. Wenn das Plugin 3D benötigt, laden Sie ein Modul, das mit der verwendeten Highcharts-Version kompatibel ist. Um die Umrandung der Datumsangaben im Diagramm-Browser zu entfernen, passen Sie `navigator.xAxis.labels.style.textOutline` auf `false`.
+
 ### Prinzip der Protokollierung
 
 ### Archivierung

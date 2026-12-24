@@ -10,19 +10,22 @@ D’autres fonctions de gestion des extensions sont disponibles (supprimer, réi
 
 En haut de la page, indépendant de l'onglet, se trouvent les boutons de commande.
 
-Jeedom se connecte périodiquement au Market pour voir si des mises à jour sont disponibles. La date de dernière vérification est indiquée en haut à gauche de la page.
+La date de dernière vérification apparaît en haut à gauche de la page. À l’ouverture, Jeedom relance la recherche si elle date de plus de deux heures. Le bouton **Vérifier les mises à jour** permet de la lancer à tout moment.
 
-A l'ouverture de la page, si cette vérification date de plus de deux heures, Jeedom refait automatiquement une vérification.
-Vous pouvez également utiliser le bouton **Vérifier les mises à jour** Pour le faire manuellement.
-Si vous voulez réaliser une vérification manuelle, vous pouvez appuyer sur le bouton "Vérifier les mises à jour".
+Jeedom vous signale les nouvelles versions des plugins. Vous décidez quand les installer. Pour mettre à jour un seul plugin, cliquez sur **Mettre à jour** sur sa ligne. Pour en mettre plusieurs à jour, utilisez le bouton en haut de page et cochez **Mettre à jour les plugins**. Depuis la 4.7, cette case est décochée par défaut.
 
 Le bouton **Sauvegarder** est à utiliser quand vous changez les options dans le tableau plus bas, pour spécifier de ne pas mettre à jour certains plugins si nécessaire.
+
+## Passage à Jeedom 4.7
+
+- **Market** — Après la mise à jour, reconnectez votre compte dans **Réglages → Système → Configuration → Mises à jour/Market**.
+- **Node.js** — Jeedom 4.7 installe Node.js 22 si nécessaire pour rester compatible avec les Luna sous Debian 11. Si vous avez déjà Node.js 24, vous pouvez le conserver.
+- **Docker** — Les images officielles sont publiées pour les versions stables. La mise à disposition du canal de test `release` dans Jeedom ne déclenche pas la publication d’une image Docker 4.7.
 
 ## Mettre à jour le Core
 
 Le bouton **Mettre à jour** permet de mettre à jour le Core, les plugins, ou les deux.
 Une fois que vous avez cliqué dessus, on obtient ces différentes options :
-- **Pré-update** : Permet de mettre à jour le script de mise à jour avant l'application des nouvelles mises à jour. Généralement utilisé sur demande du support.
 - **Sauvegarder avant** : Effectue une sauvegarde de Jeedom avant d’effectuer la mise à jour. La sauvegarde est effectuée localement uniquement (ni Market ni Samba).
 - **Mettre à jour les plugins** : Permet d’inclure les plugins dans la mise à jour.
 - **Mettre à jour le core** : Permet d’inclure le noyau de Jeedom (le Core) dans la mise à jour.

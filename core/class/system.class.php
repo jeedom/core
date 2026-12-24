@@ -406,9 +406,13 @@ class system {
 						if (isset($composer_info['version'])) {
 							$version = $composer_info['version'];
 						}
-						$output = shell_exec('cd ' . escapeshellarg($packageDir) . ' && export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . self::getCmdSudo() . ' composer install --dry-run 2>&1 | grep "\- Installing" | wc -l');
-						if ($output == 0) {
-							$found = 1;
+						// Le dry-run ne génère pas l'autoloader et peut réussir après un échec de génération.
+						if (is_file("{$packageDir}/vendor/autoload.php") && is_readable("{$packageDir}/vendor/autoload.php")) {
+							$output = [];
+							exec('cd ' . escapeshellarg($packageDir) . ' && ' . self::composerInstallCommand() . ' --dry-run 2>&1', $output, $status);
+							if ($status === 0 && in_array('Nothing to install, update or remove', $output, true)) {
+								$found = 1;
+							}
 						}
 					} else {
 						$version = __('Erreur', __FILE__);
@@ -747,6 +751,10 @@ class system {
 		return $path;
 	}
 
+	private static function composerInstallCommand(): string {
+		return self::getCmdSudo() . 'env COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_HOME=/tmp/composer composer install --no-ansi --no-dev --no-interaction --no-plugins --no-progress --no-scripts --optimize-autoloader';
+	}
+
 	// Les installations locales s'exécutent dans un sous-shell pour isoler leur changement de répertoire.
 	public static function installPackage(string $_type, string $_package, string $_version = '', string $_plugin = '') {
 		switch ($_type) {
@@ -793,7 +801,8 @@ class system {
 				if (!file_exists($packageDir . '/composer.json')) {
 					return '';
 				}
-				return '(cd ' . escapeshellarg($packageDir) . ' && rm -rf vendor;export COMPOSER_ALLOW_SUPERUSER=1;export COMPOSER_HOME="/tmp/composer";' . self::getCmdSudo() . ' composer install --no-ansi --no-dev --no-interaction --no-plugins --no-progress --no-scripts --optimize-autoloader;' . self::getCmdSudo() . ' chown -R www-data:www-data *)';
+				return '(cd ' . escapeshellarg($packageDir) . ' && rm -rf vendor && ' . self::composerInstallCommand()
+					. ' && ' . self::getCmdSudo() . 'chown -R www-data:www-data *) || exit $?';
 		}
 	}
 
@@ -803,6 +812,10 @@ class system {
 		}
 		self::$_hasExec[$_exec] = (exec('which ' . escapeshellarg($_exec) . ' | wc -l') != 0);
 		return self::$_hasExec[$_exec];
+	}
+
+	public static function getOsRelease(): array {
+		return is_readable('/etc/os-release') ? (array) parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();
 	}
 
 	public static function getOsVersion() {

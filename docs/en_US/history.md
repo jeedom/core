@@ -5,6 +5,12 @@ An important feature of any software is its logging function, which serves as it
 
 ![History](../images/history.gif)
 
+### Plugin Charts in Jeedom 4.7
+
+Jeedom 4.7 uses Highcharts Stock 12. If the dates are difficult to read or if a 3D chart no longer displays in a plugin, compare the rendering of the same command in **Analysis → History**. If only the plugin is affected, check for updates.
+
+For plugin developers, the Core no longer provides `3rdparty/highstock/highcharts-3d.js`. If the plugin requires 3D, load a module compatible with the version of Highcharts being used. To remove the date outlines in the chart's browser, set `navigator.xAxis.labels.style.textOutline` on `false`.
+
 ### Principle of Logging
 
 ### Archiving

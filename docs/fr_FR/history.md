@@ -5,6 +5,12 @@ Partie importante dans un logiciel : la partie historisation, véritable mémoir
 
 ![Historique](../images/history.gif)
 
+### Graphiques des plugins sous Jeedom 4.7
+
+Jeedom 4.7 utilise Highcharts Stock 12. Si les dates sont difficiles à lire ou si un graphique 3D ne s’affiche plus dans un plugin, comparez le rendu de la même commande dans **Analyse → Historique**. Si seul le plugin est concerné, vérifiez ses mises à jour.
+
+Pour les développeurs de plugins, le Core ne fournit plus `3rdparty/highstock/highcharts-3d.js`. Si le plugin a besoin de la 3D, chargez un module compatible avec la version de Highcharts utilisée. Pour supprimer le contour des dates dans le navigateur du graphique, réglez `navigator.xAxis.labels.style.textOutline` sur `false`.
+
 ### Principe d’historisation
 
 ### Archivage

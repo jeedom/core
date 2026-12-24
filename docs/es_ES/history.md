@@ -5,6 +5,12 @@ Una parte importante de un software es el historial, que constituye su verdadera
 
 ![Historia](../images/history.gif)
 
+### Gráficos de los complementos en Jeedom 4.7
+
+Jeedom 4.7 utiliza Highcharts Stock 12. Si las fechas son difíciles de leer o si un gráfico 3D ya no se muestra en un complemento, compara el resultado del mismo comando en **Análisis → Historial**. Si el problema solo afecta al complemento, comprueba si hay actualizaciones disponibles.
+
+Para los desarrolladores de complementos, el núcleo ya no proporciona `3rdparty/highstock/highcharts-3d.js`. Si el complemento necesita 3D, carga un módulo compatible con la versión de Highcharts que estés utilizando. Para eliminar el contorno de las fechas en el navegador del gráfico, configura `navigator.xAxis.labels.style.textOutline` en `false`.
+
 ### Principio de historización
 
 ### Archivo

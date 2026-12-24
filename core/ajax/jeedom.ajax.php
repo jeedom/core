@@ -352,8 +352,7 @@ try {
 
 	if (init('action') == 'restore') {
 		unautorizedInDemo();
-		jeedom::restore(init('backup'), true);
-		ajax::success();
+		ajax::success(jeedom::restore(init('backup'), true));
 	}
 
 	if (init('action') == 'removeBackup') {

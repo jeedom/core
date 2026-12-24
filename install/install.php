@@ -20,6 +20,9 @@
 */
 
 require_once dirname(__DIR__) . '/core/php/console.php';
+require_once dirname(__DIR__) . '/core/class/fileLock.class.php';
+
+fileLock::takeOrFail('install');
 
 set_time_limit(1800);
 echo "[START INSTALL]\n";
@@ -31,16 +34,17 @@ try {
 	require_once __DIR__ . '/../core/config/common.config.php';
 	require_once __DIR__ . '/../core/class/DB.class.php';
 	require_once __DIR__ . '/../core/class/system.class.php';
-	if (count(system::ps('install/install.php', 'sudo')) > 1) {
-		echo "An update/installation is already in progress. You must wait for it to finish before restarting another one.\n";
-		print_r(system::ps('install/install.php', 'sudo'));
-		echo "[END INSTALL]\n";
-		die();
-	}
 	echo "****Install jeedom at (" . date('Y-m-d H:i:s') . ")****\n";
 	/*         * ***************************INSTALLATION************************** */
-	if (version_compare(PHP_VERSION, '7.4', '<')) {
-		throw new Exception('Jeedom nécessite PHP 7.4 ou plus (actuellement : ' . PHP_VERSION . ')');
+	// The Core is loaded only after the database schema has been created.
+	$manifest = __DIR__ . '/../requirements.json';
+	$requirements = is_readable($manifest) ? json_decode(file_get_contents($manifest), true) : null;
+	$minPhpVersion = $requirements['minPhpVersion'] ?? null;
+	if (!is_string($minPhpVersion) || $minPhpVersion === '') {
+		throw new Exception('Fichier requirements.json absent ou invalide.');
+	}
+	if (version_compare(PHP_VERSION, $minPhpVersion, '<')) {
+		throw new Exception('Jeedom nécessite PHP ' . $minPhpVersion . ' ou plus (actuellement : ' . PHP_VERSION . ')');
 	}
 	echo "\nInstallation of Jeedom\n";
 	echo "Installating database...";
@@ -76,3 +80,4 @@ try {
 
 echo "Install duration : " . (strtotime('now') - $starttime) . "s\n";
 echo "[END INSTALL SUCCESS]\n";
+fileLock::release('install');

@@ -28,7 +28,7 @@ class securityUpdates {
 		if (!is_dir('/run/systemd/system') || is_file('/run/.containerenv') || is_file('/run/systemd/container')) {
 			return false;
 		}
-		$os = is_readable('/etc/os-release') ? parse_ini_file('/etc/os-release', false, INI_SCANNER_RAW) : array();
+		$os = system::getOsRelease();
 		return ($os['ID'] ?? '') === 'debian' && !empty($os['VERSION_CODENAME'])
 			&& is_executable('/usr/bin/apt-config') && jeedom::isCapable('sudo');
 	}
@@ -210,8 +210,29 @@ AWK;
 		self::rebootAlerts($status['enabled'], $output);
 	}
 
+	private static function kernelUpgradePending(array $_output): bool {
+		$values = array();
+		foreach ($_output as $line) {
+			if (preg_match('/^NEEDRESTART-(KCUR|KEXP|KSTA): (.*)$/', $line, $matches)) {
+				$values[$matches[1]] = trim($matches[2]);
+			}
+		}
+		if (($values['KSTA'] ?? '') === '2') {
+			return true;
+		}
+		if (($values['KSTA'] ?? '') !== '3') {
+			return false;
+		}
+		// Raspberry Pi OS installs both flavours. Keep the full release, including Debian revisions.
+		$pattern = '/^(\d+\.\d+\.\d+\S*)-rpi-(v8|2712)$/D';
+		if (!preg_match($pattern, $values['KCUR'] ?? '', $current) || !preg_match($pattern, $values['KEXP'] ?? '', $expected)) {
+			return true;
+		}
+		return $current[1] !== $expected[1] || $current[2] === $expected[2];
+	}
+
 	private static function rebootAlerts(bool $_enabled, array $_output = array()): void {
-		$reboot = $_enabled && (is_file('/run/reboot-required') || preg_grep('/^NEEDRESTART-(KSTA: [23]|UCSTA: 2)$/', $_output));
+		$reboot = $_enabled && (is_file('/run/reboot-required') || self::kernelUpgradePending($_output) || preg_grep('/^NEEDRESTART-UCSTA: 2$/', $_output));
 		$services = $_enabled && !$reboot && preg_grep('/^NEEDRESTART-SVC:\s+\S/', $_output);
 		self::alert('securityReboot', $reboot,
 			__('Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.', __FILE__));

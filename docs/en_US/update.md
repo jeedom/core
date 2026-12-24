@@ -10,19 +10,22 @@ Other extension management features are available (delete, reinstall, check, etc
 
 At the top of the page, regardless of the tab, are the command buttons.
 
-Jeedom periodically checks the Market to see if any updates are available. The date of the last check is displayed in the upper-left corner of the page.
+The date of the last check appears in the upper-left corner of the page. When you open the app, Jeedom runs the check again if it was more than two hours ago. You can use the **Check for Updates** button to run the check at any time.
 
-When the page opens, if the last check was more than two hours ago, Jeedom automatically performs another check.
-You can also use the **Check for Updates** button to do this manually.
-If you want to check for updates manually, you can click the "Check for Updates" button.
+Jeedom notifies you when new plugin versions are available. You decide when to install them. To update a single plugin, click **Update** on its row. To update multiple plugins, use the button at the top of the page and check **Update plugins**. Starting with version 4.7, this box is unchecked by default.
 
 Use the **Save** button when you change the options in the table below to specify that certain plugins should not be updated if necessary.
+
+## Upgrade to Jeedom 4.7
+
+- **Market** — After the update, reconnect your account in **Settings → System → Configuration → Updates/Market**.
+- **Node.js** — Jeedom 4.7 installs Node.js 22 if necessary to remain compatible with Luna devices running Debian 11. If you already have Node.js 24, you can keep it.
+- **Docker** — Official images are released for stable versions. The test channel is now available `release` in Jeedom does not trigger the publication of a Docker 4.7 image.
 
 ## Update the Core
 
 The **Update** button lets you update the Core, the plugins, or both.
 Once you click on it, you'll see these different options:
-- **Pre-update**: Allows you to update the update script before applying new updates. Typically used at the request of support.
 - **Back up first**: Back up Jeedom before performing the update. The backup is performed locally only (not via Market or Samba).
 - **Update plugins**: Includes plugins in the update.
 - **Update the Core**: Includes the Jeedom kernel (the Core) in the update.

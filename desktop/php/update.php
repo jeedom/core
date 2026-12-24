@@ -15,7 +15,8 @@ $showUpdate = true;
 $showUpgrade = false;
 if ($distrib == 'debian') {
 	$version = system::getOsVersion();
-	if (system::getDebianMajorVersion() < config::byKey('os::min')) {
+	$minOsVersion = jeedom::getRequirements()['minOsVersion'] ?? null;
+	if (is_int($minOsVersion) && system::getDebianMajorVersion() < $minOsVersion) {
 		$system = strtoupper($hardware) . ' - ' . ucfirst($distrib) . ' ' . $version;
 		$showUpdate = false;
 		$alertLevel = 'alert alert-warning';
@@ -23,21 +24,16 @@ if ($distrib == 'debian') {
 			$messageAlert = '{{Votre système actuel fonctionnant correctement et n\'étant plus assez performant pour être en mesure de continuer à le faire dans les meilleures conditions à l\'avenir, nous vous invitons à ne plus mettre à jour le core de Jeedom dorénavant.}}';
 		} else {
 			$messageAlert = '{{Afin de pouvoir accéder aux futures mises à jour du core, veuillez mettre à niveau l\'environnement Linux de votre box vers}}';
-			$messageAlert .= ' <strong>Debian ' . config::byKey('os::min') . '</strong>.<br><em>';
+			$messageAlert .= ' <strong>Debian ' . $minOsVersion . '</strong>.<br><em>';
 			if (config::byKey('doc::base_url', 'core') != '') {
-				$messageAlert .= ' {{Il est conseillé de procéder à une nouvelle installation en Debian}} ' . config::byKey('os::min') . ' {{puis de restaurer votre dernière sauvegarde Jeedom plutôt que mettre directement à jour l\'OS en ligne de commande. Consulter}} <a href="' . jeedom::getDocUrl('installation') . '" target="_blank">{{la documentation d\'installation}}</a> {{pour plus d\'informations.}}' . '</em>';
+				$messageAlert .= ' {{Il est conseillé de procéder à une nouvelle installation en Debian}} ' . $minOsVersion . ' {{puis de restaurer votre dernière sauvegarde Jeedom plutôt que mettre directement à jour l\'OS en ligne de commande. Consulter}} <a href="' . jeedom::getDocUrl('installation') . '" target="_blank">{{la documentation d\'installation}}</a> {{pour plus d\'informations.}}' . '</em>';
 			}
 		}
 		echo '<div class="col-xs-12 text-center ' . $alertLevel . '"><strong>' . $system . '</strong><br>' . $messageAlert . '</div>';
 	}
 }
 sendVarToJS('jeephp2js.showUpdate', $showUpdate);
-$logUpdate = log::getLastLine('update');
-if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', 'sudo')) == 0) {
-	sendVarToJS('jeephp2js.isUpdating', '0');
-} else {
-	sendVarToJS('jeephp2js.isUpdating', '1');
-}
+sendVarToJS('jeephp2js.isUpdating', fileLock::isLocked('update') ? '1' : '0');
 ?>
 
 <div class="row row-overflow">
@@ -68,6 +64,7 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 
 		<div class="tab-content">
 			<div role="tabpanel" class="tab-pane active" id="coreplugin">
+				<div id="div_coreRequirements" class="alert alert-warning hidden"></div>
 				<table class="ui-table-reflow table table-condensed dataTable" id="table_update">
 					<thead>
 						<tr>
@@ -112,14 +109,6 @@ if (strpos($logUpdate, 'END UPDATE') || count(system::ps('install/update.php', '
 
 					<div class="form-group">
 						<label><i class="fas fa-home"></i> Core</label>
-						<div class="form-group">
-							<label class="col-xs-6 control-label"> {{Pré-update}}
-								<sup><i class="fas fa-question-circle" data-title="{{Mettre d'abord le script d'update à jour}}"></i></sup>
-							</label>
-							<div class="col-xs-4">
-								<input type="checkbox" class="updateOption" data-l1key="preUpdate" /><i class="fas fa-retweet"></i>
-							</div>
-						</div>
 						<div class="form-group">
 							<label class="col-xs-6 control-label"> {{Sauvegarder avant}}
 								<sup><i class="fas fa-question-circle" data-title="{{Réaliser une sauvegarde avant de démarrer la mise à jour}}"></i></sup>
