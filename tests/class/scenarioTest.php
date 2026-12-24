@@ -68,6 +68,36 @@ class scenarioTest extends TestCase {
 		$this->assertSame($out, $scenario->$getter());
 	}
 	
+	public function testLaunchWithEmptyStartingTimeCache() {
+		$enableScenario = config::byKey('enableScenario');
+		config::save('enableScenario', 1);
+		$scenario = new class extends scenario {
+			public function getCache($_key = '', $_default = '') {
+				return $_key == 'state' ? 'starting' : '';
+			}
+
+			public function setCache($_key, $_value = null) {}
+
+			public function getConfiguration($_key = '', $_default = '') {
+				return $_key == 'syncmode' ? 1 : $_default;
+			}
+
+			public function execute($instance_id = '') {
+				return true;
+			}
+
+			public function setLog($log) {}
+
+			public function persistLog($_partial = false) {}
+		};
+
+		try {
+			self::assertTrue($scenario->launch());
+		} finally {
+			config::save('enableScenario', $enableScenario);
+		}
+	}
+
 	public function testPersistLog() {
 		$path = __DIR__ . '/../../log/scenarioLog/scenarioTest.log';
 		if (file_exists($path)) {
