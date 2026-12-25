@@ -659,6 +659,10 @@ class update {
 			if (config::byKey('update::allowCore', 'core', 1) != 1) {
 				return;
 			}
+			// The 4.6 updater may still have the old system class in memory after replacing the files.
+			if (!method_exists('system', 'getOsRelease') || !method_exists('system', 'getDebianMajorVersion')) {
+				return;
+			}
 			$provider = config::byKey('core::repo::provider');
 			$error = null;
 			// True when the source could not be reached: the result is unknown, not invalid.
