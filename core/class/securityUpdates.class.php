@@ -103,6 +103,7 @@ class securityUpdates {
 		);
 		// Le contrôle horaire n'a besoin ni des timers ni de l'historique des paquets.
 		if ($_details) {
+			$status['timezone'] = date_default_timezone_get();
 			$status['managed'] = $policy !== null;
 			$status['active'] = !empty($apt['Upgrade']) && !empty($apt['Periodic']) && !empty($apt['Lists'])
 				&& is_executable('/usr/bin/unattended-upgrade') && self::timersActive();

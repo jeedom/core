@@ -90,7 +90,8 @@ if (!jeeFrontEnd.administration) {
       panel.querySelector('[data-operation="disable"]').classList.toggle('hidden', !data.enabled)
       field('external').classList.toggle('hidden', !data.enabled || data.managed)
       field('history').classList.toggle('hidden', !data.enabled && !data.lastRun)
-      const date = stamp => stamp ? new Date(stamp * 1000).toLocaleString() : '{{Aucun passage enregistré}}'
+      const locale = jeeFrontEnd.language.replace('_', '-')
+      const date = stamp => stamp ? new Date(stamp * 1000).toLocaleString(locale, { timeZone: data.timezone }) : '{{Aucun passage enregistré}}'
       field('lists').textContent = date(data.lastUpdate)
       field('run').textContent = date(data.lastRun)
       field('count').textContent = data.packages ?? '{{Indisponible}}'
