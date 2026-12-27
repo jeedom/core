@@ -691,6 +691,14 @@ var jeeDialog = (function () {
 
   /*________________TOAST
   */
+  function stopToastTimers(_scope) {
+    _scope.querySelectorAll('.jeeToast.toast').forEach(function (_toast) {
+      if (_toast._jeeDialog && typeof _toast._jeeDialog.stopTimers === 'function') {
+        _toast._jeeDialog.stopTimers()
+      }
+    })
+  }
+
   exports.toast = function (_options) {
     var defaultOptions = {
       id: 'jeeToastContainer',
@@ -720,6 +728,7 @@ var jeeDialog = (function () {
       document.body.appendChild(toastContainer)
     } else {
       if (_options.emptyBefore) {
+        stopToastTimers(toastContainer)
         toastContainer.empty()
       }
     }
@@ -766,13 +775,21 @@ var jeeDialog = (function () {
 
     //Register element _jeeDialog object:
     toast._jeeDialog = {
+      stopTimers: function () {
+        clearTimeout(toast._jeeDialog.hideTimeoutId)
+        clearInterval(toast._jeeDialog.progressIntervalId)
+        toast._jeeDialog.hideTimeoutId = null
+        toast._jeeDialog.progressIntervalId = null
+      },
       close: function (toast) {
+        toast._jeeDialog.stopTimers()
         toast.remove()
       }
     }
     if (_options.timeOut > 0) {
       toast._jeeDialog.setHideTimeout = function (_delay) {
         toast._jeeDialog.hideTimeoutId = setTimeout(function () {
+          toast._jeeDialog.stopTimers()
           toast.remove()
           if (toastContainer.childNodes.length == 0) {
             exports.clearToasts()
@@ -785,17 +802,17 @@ var jeeDialog = (function () {
       toast._jeeDialog.progressBar = toastProgress
       toast._jeeDialog.updateProgress = function (timeout) {
         var percentage = ((toast._jeeDialog.progressBarHideETA - (new Date().getTime())) / parseFloat(timeout)) * 100
-        toast._jeeDialog.progressBar.style.width = percentage + '%'
+        toast._jeeDialog.progressBar.style.width = Math.max(0, percentage) + '%'
       }
       toast._jeeDialog.progressBarHideETA = new Date().getTime() + parseFloat(_options.timeOut)
       toast._jeeDialog.progressIntervalId = setInterval(toast._jeeDialog.updateProgress, 10, _options.timeOut)
 
       //Events:
       toast.addEventListener('mouseenter', function (event) {
-        clearTimeout(event.target._jeeDialog.hideTimeoutId)
-        clearInterval(event.target._jeeDialog.progressIntervalId)
+        event.target._jeeDialog.stopTimers()
       })
       toast.addEventListener('mouseleave', function (event) {
+        event.target._jeeDialog.stopTimers()
         event.target._jeeDialog.setHideTimeout(_options.extendedTimeOut)
         event.target._jeeDialog.progressBarHideETA = new Date().getTime() + parseFloat(_options.extendedTimeOut)
         event.target._jeeDialog.progressIntervalId = setInterval(event.target._jeeDialog.updateProgress, 10, _options.extendedTimeOut)
@@ -812,6 +829,7 @@ var jeeDialog = (function () {
   exports.clearToasts = function (_scope) {
     document.querySelectorAll('.jeeToastContainer').forEach(function (_container) {
       if (!_scope || _scope.contains(_container)) {
+        stopToastTimers(_container)
         _container.remove()
       }
     })
