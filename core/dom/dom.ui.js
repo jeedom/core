@@ -784,16 +784,15 @@ var jeeDialog = (function () {
       close: function (toast) {
         toast._jeeDialog.stopTimers()
         toast.remove()
+        if (toastContainer.childNodes.length == 0) {
+          toastContainer.remove()
+        }
       }
     }
     if (_options.timeOut > 0) {
       toast._jeeDialog.setHideTimeout = function (_delay) {
         toast._jeeDialog.hideTimeoutId = setTimeout(function () {
-          toast._jeeDialog.stopTimers()
-          toast.remove()
-          if (toastContainer.childNodes.length == 0) {
-            exports.clearToasts()
-          }
+          toast._jeeDialog.close(toast)
         }, _delay)
       }
       toast._jeeDialog.setHideTimeout(_options.timeOut)
@@ -1054,6 +1053,12 @@ var jeeDialog = (function () {
     }
   }
 
+  function removeDialog(_dialog) {
+    exports.clearToasts(_dialog)
+    _dialog.remove()
+    cleanBackdrop()
+  }
+
   function cleanBackdrop() {
     var jeeDialogs = document.querySelectorAll('div.jeeDialog')
     var jeeDialogsWithBackdrop = 0
@@ -1160,8 +1165,7 @@ var jeeDialog = (function () {
       close: function (dialog) {
         if (dialog == undefined) dialog = this.dialog
         dialog._jeeDialog.options.beforeClose()
-        dialog.remove()
-        cleanBackdrop()
+        removeDialog(dialog)
       }
     }
 
@@ -1255,8 +1259,7 @@ var jeeDialog = (function () {
       close: function (dialog) {
         if (dialog == undefined) dialog = this.dialog
         dialog._jeeDialog.options.beforeClose()
-        dialog.remove()
-        cleanBackdrop()
+        removeDialog(dialog)
       }
     }
 
@@ -1360,8 +1363,7 @@ var jeeDialog = (function () {
       close: function (dialog) {
         if (dialog == undefined) dialog = this.dialog
         dialog._jeeDialog.options.beforeClose()
-        dialog.remove()
-        cleanBackdrop()
+        removeDialog(dialog)
       }
     }
 
@@ -1482,17 +1484,14 @@ var jeeDialog = (function () {
           cleanBackdrop()
         },
         close: function () {
-          this.dialog.remove()
-          cleanBackdrop()
+          removeDialog(this.dialog)
         },
         destroy: function () {
-          this.dialog.remove()
-          cleanBackdrop()
+          removeDialog(this.dialog)
         }
       }
-      _element.querySelector(':scope > .btClose')?.addEventListener('click', function (event) {
-        cleanBackdrop()
-        event.target.closest('div.jeeDialog').remove()
+      _element.querySelector(':scope > .btClose')?.addEventListener('click', function () {
+        _element._jeeDialog.close()
       })
       //Set Dialog size:
       setPosition(_element, _options)
@@ -1627,8 +1626,8 @@ var jeeDialog = (function () {
         },
         close: function () {
           this.dialog._jeeDialog.options.beforeClose()
+          exports.clearToasts(this.dialog)
           this.dialog.querySelector('div.jeeDialogContent').empty()
-          jeeDialog.clearToasts(this.dialog)
           this.dialog.unseen()
           this.dialog._jeeDialog.options.onClose()
           this.dialog.removeClass('active')
@@ -1637,8 +1636,7 @@ var jeeDialog = (function () {
           cleanBackdrop()
         },
         destroy: function () {
-          this.dialog.remove()
-          cleanBackdrop()
+          removeDialog(this.dialog)
         }
       }
 
