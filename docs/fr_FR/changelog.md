@@ -1,5 +1,9 @@
 # Changelog Jeedom V4.6
 
+## 4.6.3
+
+- Sur l’interface mobile, seuls les administrateurs peuvent désormais ouvrir la fenêtre des widgets, comme sur l’interface de bureau.
+
 ## 4.6.2
 
 - Atténuation faille de sécurité PHP: ATTENTION, la config "apache_security" par défaut a été rétablie en incluant les mesures recommandées, si vous aviez modifié celle-ci, veuillez vérifier votre configuration
