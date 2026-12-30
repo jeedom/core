@@ -48,5 +48,14 @@ class scenarioExpressionTest extends TestCase {
 		$result = scenarioExpression::createAndExec('condition', 'variable(test) == "plop"');
 		$this->assertTrue($result);
 	}
+
+	public function testTimeOpArithmeticOffset() {
+		echo "\n" . __CLASS__ . '::' . __FUNCTION__ . ' : ';
+		$result = scenarioExpression::time_op('1200', '40+0*10');
+		$this->assertSame('1240', $result);
+		$result = scenarioExpression::time_op('1210', '10');
+		$this->assertSame('1220', $result);
+		echo "\n";
+	}
 }
 ?>
