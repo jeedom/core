@@ -1006,6 +1006,15 @@ class scenarioExpression {
 		if ($date === false) {
 			return -1;
 		}
+		try {
+			$result = evaluate($_value);
+			if (is_string($result)) {
+				$result = $_value;
+			}
+		} catch (Exception $e) {
+			$result = $_value;
+		}
+		$_value = round(floatval(str_replace(',', '.', $result)));
 		if ($_value > 0) {
 			$date->add(new DateInterval('PT' . abs($_value) . 'M'));
 		} else {
