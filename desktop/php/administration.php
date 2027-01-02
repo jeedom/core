@@ -2215,11 +2215,11 @@ $productName = config::byKey('product_name');
 										<div class="text-warning hidden" data-late>{{Au moins 7 jours sans actualisation des dépôts ou sans passage réussi.}}</div>
 										<div class="hidden" data-reboot>
 											<i class="fas fa-exclamation-circle danger" aria-hidden="true"></i>
-											<strong>{{Redémarrage de la box nécessaire.}}</strong> {{Redémarrer Jeedom seul ne suffit pas.}}
+											<strong>{{Un redémarrage du système est nécessaire pour finaliser les mises à jour de sécurité.}}</strong> {{Vous pouvez le faire depuis le menu Réglages → Système → Redémarrer.}}
 										</div>
 										<div class="hidden" data-reboot-recommended>
 											<i class="fas fa-exclamation-triangle warning" aria-hidden="true"></i>
-											<strong>{{Redémarrage de la box recommandé.}}</strong> {{Certains services utilisent encore d’anciennes versions de bibliothèques.}}
+											<strong>{{Un redémarrage du système est recommandé pour que toutes les mises à jour de sécurité soient prises en compte.}}</strong> {{Vous pouvez le faire depuis le menu Réglages → Système → Redémarrer.}}
 										</div>
 									</div>
 								</fieldset>
