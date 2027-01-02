@@ -235,8 +235,8 @@ AWK;
 		$reboot = $_enabled && (is_file('/run/reboot-required') || self::kernelUpgradePending($_output) || preg_grep('/^NEEDRESTART-UCSTA: 2$/', $_output));
 		$services = $_enabled && !$reboot && preg_grep('/^NEEDRESTART-SVC:\s+\S/', $_output);
 		self::alert('securityReboot', $reboot,
-			__('Redémarrez la box complète pour appliquer toutes les mises à jour. Le redémarrage de Jeedom seul ne suffit pas.', __FILE__));
+			__('Un redémarrage du système est nécessaire pour finaliser les mises à jour de sécurité. Vous pouvez le faire depuis le menu Réglages → Système → Redémarrer.', __FILE__));
 		self::alert('securityServicesRestart', $services,
-			__('Certains services utilisent encore d’anciennes versions de bibliothèques. Un redémarrage de la box est recommandé pour appliquer les mises à jour.', __FILE__));
+			__('Un redémarrage du système est recommandé pour que toutes les mises à jour de sécurité soient prises en compte. Vous pouvez le faire depuis le menu Réglages → Système → Redémarrer.', __FILE__));
 	}
 }

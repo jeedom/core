@@ -422,7 +422,9 @@ Dans Jeedom 4.7, cliquez sur **Activer** pour que Debian installe automatiquemen
 
 Le premier passage a généralement lieu dans les 24 heures suivant l’activation. D’ici là, **Aucun passage enregistré** peut s’afficher. Le bouton **Actualiser** relit l’état et la date du dernier passage sans lancer d’installation.
 
-Si Jeedom indique qu’un redémarrage de la box est nécessaire, redémarrez la machine. Un redémarrage de Jeedom seul ne suffit pas. Si Debian gérait déjà les mises à jour automatiques, Jeedom conserve la configuration existante, qui peut inclure d’autres dépôts.
+Après une mise à jour de sécurité, Jeedom peut indiquer qu’un redémarrage du système est **nécessaire** pour finaliser l’installation ou **recommandé** pour que les services en cours d’exécution prennent en compte les mises à jour. Dans les deux cas, vous pouvez redémarrer le système depuis le menu **Réglages → Système → Redémarrer**.
+
+Si Debian gérait déjà les mises à jour automatiques, Jeedom conserve la configuration existante, qui peut inclure d’autres dépôts.
 
 ### Vérifications Système
 
