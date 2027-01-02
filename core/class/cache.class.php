@@ -559,14 +559,17 @@ class FileCache {
 	 * @return void
 	 */
 	public static function clean() {
-		foreach (ls(jeedom::getTmpFolder('cache'), '*', false, array('files')) as $file) {
-			$cache = unserialize(file_get_contents(jeedom::getTmpFolder('cache') . '/' . $file));
-			if (!is_object($cache)) {
-				unlink(jeedom::getTmpFolder('cache') . '/' . $file);
+		$cache_dir = jeedom::getTmpFolder('cache');
+		foreach (ls($cache_dir, '*', false, array('files')) as $file) {
+			$path = $cache_dir . '/' . $file;
+			// Another process may remove the entry at any time after listing.
+			$data = @file_get_contents($path);
+			if ($data === false) {
 				continue;
 			}
-			if ($cache->getLifetime() > 0 && ($cache->getTimestamp() + $cache->getLifetime()) < strtotime('now')) {
-				unlink(jeedom::getTmpFolder('cache') . '/' . $file);
+			$cache = unserialize($data);
+			if (!is_object($cache) || ($cache->getLifetime() > 0 && ($cache->getTimestamp() + $cache->getLifetime()) < strtotime('now'))) {
+				@unlink($path);
 			}
 		}
 	}
